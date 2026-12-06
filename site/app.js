@@ -60,6 +60,15 @@ const seriesColor = i => css(`--s${(i % 8) + 1}`);
 const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
+const MQ = window.matchMedia("(max-width: 640px)");
+const isM = () => MQ.matches;
+/** mobilos listasor (táblázat helyett) */
+function mrow({ f = null, rank, title, sub = "", line3 = "", val, chg = "", attrs = "" }) {
+  return `<li class="mrow${attrs ? " click" : ""}${f != null ? " hasp" : ""}" ${attrs}><span class="mrank">${rank}</span>${f != null ? posterImg(f) : ""}
+    <div class="mmain"><div class="mt">${title}</div>${sub ? `<div class="ms">${sub}</div>` : ""}${line3 ? `<div class="ms">${line3}</div>` : ""}</div>
+    <div class="mval"><b>${val}</b>${chg ? `<div>${chg}</div>` : ""}</div></li>`;
+}
+
 /* ---------------------------------------------------------------- adatbetöltés */
 async function getJSON(name) {
   const r = await fetch(`data/${name}.json`, { cache: "no-cache" });
@@ -140,9 +149,15 @@ function totalsOf(M) {
   }));
   return _tcache.get(k);
 }
+/** ha a plakát nem tölthető be, semleges helyőrzőre cseréljük (törött kép ikon helyett) */
+window.posterFail = img => {
+  const ph = document.createElement("span");
+  ph.className = img.className + " none"; ph.setAttribute("aria-hidden", "true");
+  img.replaceWith(ph);
+};
 const posterImg = (f, w = 92, cls = "pst") => {
   const p = filmPoster(f);
-  return p ? `<img class="${cls}" src="${POSTER(p, w)}" alt="" loading="lazy" decoding="async">` : `<span class="${cls} none" aria-hidden="true"></span>`;
+  return p ? `<img class="${cls}" src="${POSTER(p, w)}" alt="" loading="lazy" decoding="async" onerror="posterFail(this)">` : `<span class="${cls} none" aria-hidden="true"></span>`;
 };
 const NAME = { weekly: { one: "hét", the: "a hét", prev: "előző hét", unit: "heti" }, weekend: { one: "hétvége", the: "a hétvége", prev: "előző hétvége", unit: "hétvégi" } };
 
@@ -150,7 +165,10 @@ const NAME = { weekly: { one: "hét", the: "a hét", prev: "előző hét", unit:
 function chartDefaults() {
   if (!window.Chart) return;
   Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
-  Chart.defaults.font.size = 12;
+  Chart.defaults.font.size = isM() ? 11 : 12;
+  Chart.defaults.scale.ticks.maxRotation = 0;
+  Chart.defaults.scale.ticks.autoSkipPadding = isM() ? 10 : 6;
+  Chart.defaults.plugins.legend.labels.font = { size: isM() ? 11 : 12 };
   Chart.defaults.color = css("--text-secondary");
   Chart.defaults.borderColor = css("--grid");
   Chart.defaults.plugins.legend.labels.boxWidth = 10;
@@ -173,8 +191,9 @@ function mkChart(id, cfg) {
   S.charts[id] = new Chart(el, cfg);
   return S.charts[id];
 }
-const axisFt = { ticks: { callback: v => fmtFt(v) }, grid: { color: () => css("--grid") }, border: { display: false } };
-const axisNum = { ticks: { callback: v => fmtNum(v) }, grid: { color: () => css("--grid") }, border: { display: false } };
+// mobilon rövidebb tengelyfeliratok és kevesebb osztás (a getterek a grafikon létrehozásakor értékelődnek ki)
+const axisFt = { ticks: { callback: v => isM() ? fmtFt(v).replace(" Ft", "") : fmtFt(v), get maxTicksLimit() { return isM() ? 5 : 8; } }, grid: { color: () => css("--grid") }, border: { display: false } };
+const axisNum = { ticks: { callback: v => isM() ? fmtNum(v).replace(" millió", " M") : fmtNum(v), get maxTicksLimit() { return isM() ? 5 : 8; } }, grid: { color: () => css("--grid") }, border: { display: false } };
 const axisPlain = { grid: { display: false }, border: { color: () => css("--border") } };
 
 /* ---------------------------------------------------------------- ÁTTEKINTÉS */
@@ -227,6 +246,9 @@ function renderOverview() {
       onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; },
     },
   });
+  const mx = top.length ? top[0].rev : 1;
+  $("top10M").innerHTML = top.map(r => `<li class="click" data-f="${r.f}"><div class="hb-top"><span class="hb-t">${esc(filmName(r.f))}</span><span class="hb-v">${fmtFt(r.rev)}</span></div>
+    <div class="hb-bar"><span style="width:${Math.max(2, r.rev / mx * 100).toFixed(1)}%;background:${S.dist ? distColor(S.dist) : css("--s1")}"></span></div></li>`).join("");
 }
 function distRankIn(rows, d) {
   const m = new Map(); rows.forEach(r => m.set(filmDist(r.f), (m.get(filmDist(r.f)) || 0) + r.rev));
@@ -263,6 +285,13 @@ function renderToplist() {
       <td class="n">${fmtInt(r.adm)}</td>
       <td class="n">${r.adm ? fmtInt(r.rev / r.adm) : "–"}</td>
       <td class="n">${fmtFt(r.cumRev)}</td></tr>`).join("") || `<tr><td colspan="12" class="note">Ennek a forgalmazónak ebben az időszakban nincs filmje a listán.</td></tr>`) + "</tbody>";
+  $("toplistM").innerHTML = list.map(r => mrow({
+    f: r.f, rank: all.indexOf(r) + 1, attrs: `data-f="${r.f}"`,
+    title: esc(filmName(r.f)) + (r.isNew ? '<span class="badge">ÚJ</span>' : ""),
+    sub: `${esc(filmDist(r.f))} · ${r.week ?? "–"}. ${N.one}${r.screens ? ` · ${r.screens} mozi` : ""}`,
+    line3: `${fmtInt(r.adm)} néző · ${r.adm ? fmtInt(r.rev / r.adm) + " Ft" : "–"} · össz. ${fmtFt(r.cumRev)}`,
+    val: fmtFt(r.rev), chg: r.isNew ? '<span class="badge soft">nyitás</span>' : delta(r.chg),
+  })).join("") || `<li class="note">Ennek a forgalmazónak ebben az időszakban nincs filmje a listán.</li>`;
 }
 
 /** Automatikus szöveges értelmezés az adott időszakhoz. */
@@ -400,10 +429,10 @@ function renderMarket() {
   };
   mkChart("cYears", { type: "line", data: { labels, datasets: sets },
     options: { interaction: { mode: "index", intersect: false }, plugins: { tooltip: tip, legend: { position: "bottom" } },
-      scales: { x: { ...axisPlain, title: { display: true, text: `${NAME[S.mode].one} sorszáma az éven belül` }, ticks: { maxTicksLimit: 14 } }, y: { ...axis, beginAtZero: true } } } });
+      scales: { x: { ...axisPlain, title: { display: true, text: `${NAME[S.mode].one} sorszáma az éven belül` }, ticks: { maxTicksLimit: isM() ? 7 : 14 } }, y: { ...axis, beginAtZero: true } } } });
   mkChart("cCum", { type: "line", data: { labels, datasets: cumSets },
     options: { interaction: { mode: "index", intersect: false }, plugins: { tooltip: tip, legend: { position: "bottom" } },
-      scales: { x: { ...axisPlain, ticks: { maxTicksLimit: 14 } }, y: { ...axis, beginAtZero: true } } } });
+      scales: { x: { ...axisPlain, ticks: { maxTicksLimit: isM() ? 7 : 14 } }, y: { ...axis, beginAtZero: true } } } });
 
   // halmozott megjegyzés: az aktuális év hol tart
   const last = M.periods.length - 1, ly = M.meta[last].year, yy = yoyIndex(M, last);
@@ -420,13 +449,13 @@ function renderMarket() {
     byY.set(m.year, o);
   });
   const ys = [...byY.keys()].sort((a, b) => b - a);
-  $("yearTable").innerHTML = `<thead><tr><th>Év</th><th class="n">${NAME[S.mode].one}ek</th><th class="n">Bevétel</th><th class="n">vs. előző év</th><th class="n">Látogató</th><th class="n">vs. előző év</th><th class="n">Átl. jegyár</th><th class="n">Bemutatók</th><th>Év filmje</th></tr></thead><tbody>` +
+  $("yearTable").innerHTML = `<thead><tr><th>Év</th><th class="n lp">${NAME[S.mode].one}ek</th><th class="n">Bevétel</th><th class="n">vs. előző év</th><th class="n">Látogató</th><th class="n lp">vs. előző év</th><th class="n">Átl. jegyár</th><th class="n lp">Bemutatók</th><th class="lp">Év filmje</th></tr></thead><tbody>` +
     ys.map(y => {
       const o = byY.get(y), p = byY.get(y - 1);
       const top = topFilmOfYear(M, y);
-      return `<tr><td class="t1">${y}</td><td class="n">${o.n}</td><td class="n">${fmtFt(o.rev)}</td><td class="n">${p && p.rev ? delta(o.rev / p.rev - 1) : "–"}</td>
-        <td class="n">${fmtNum(o.adm)}</td><td class="n">${p && p.adm ? delta(o.adm / p.adm - 1) : "–"}</td><td class="n">${o.adm ? fmtInt(o.rev / o.adm) + " Ft" : "–"}</td>
-        <td class="n">${o.news}</td><td>${top ? esc(filmName(top[0])) + ` <span class="t2">${fmtFt(top[1])}</span>` : "–"}</td></tr>`;
+      return `<tr><td class="t1">${y}</td><td class="n lp">${o.n}</td><td class="n">${fmtFt(o.rev)}</td><td class="n">${p && p.rev ? delta(o.rev / p.rev - 1) : "–"}</td>
+        <td class="n">${fmtNum(o.adm)}</td><td class="n lp">${p && p.adm ? delta(o.adm / p.adm - 1) : "–"}</td><td class="n">${o.adm ? fmtInt(o.rev / o.adm) + " Ft" : "–"}</td>
+        <td class="n lp">${o.news}</td><td class="lp">${top ? esc(filmName(top[0])) + ` <span class="t2">${fmtFt(top[1])}</span>` : "–"}</td></tr>`;
     }).join("") + "</tbody>";
 }
 const lastIdx = a => { for (let i = a.length - 1; i >= 0; i--) if (a[i] != null) return i; return -1; };
@@ -482,13 +511,13 @@ function renderFilms() {
   const [orig, hu, dist, rel, poster, tmdb] = S.films[f];
   const el = $("filmDetail");
   const pimg = poster
-    ? `<img class="film-poster" src="${POSTER(poster, 342)}" alt="${esc(hu)} plakátja" loading="lazy">`
+    ? `<img class="film-poster" src="${POSTER(poster, 342)}" alt="${esc(hu)} plakátja" loading="lazy" onerror="posterFail(this)">`
     : `<div class="film-poster none" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18M3 16h18M7 4v4M12 4v4M17 4v4M7 16v4M12 16v4M17 16v4"/></svg></div>`;
   const head = `<div class="film-top">${pimg}<div class="film-info">
       <h2>${esc(hu)}</h2>
-      <div class="meta">${orig && orig !== hu ? esc(orig) + " · " : ""}${esc(dist)} · bemutató: ${fmtDate(rel)}${tmdb ? ` · <a href="https://www.themoviedb.org/movie/${tmdb}" target="_blank" rel="noopener">TMDb</a>` : ""}</div>`;
+      <div class="meta">${orig && orig !== hu ? esc(orig) + " · " : ""}${esc(dist)} · bemutató: ${fmtDate(rel)}${tmdb ? ` · <a href="https://www.themoviedb.org/movie/${tmdb}" target="_blank" rel="noopener">TMDb</a>` : ""}</div></div>`;
   if (!rs.length) {
-    el.innerHTML = `<article class="card">${head}<p class="note">Ehhez a filmhez nincs ${N.unit} adat. Próbáld a másik nézetet (heti/hétvégi).</p></div></div></article>`;
+    el.innerHTML = `<article class="card">${head}<p class="note film-kpis">Ehhez a filmhez nincs ${N.unit} adat. Próbáld a másik nézetet (heti/hétvégi).</p></div></article>`;
     renderCompare(); return;
   }
   const lastR = rs[rs.length - 1];
@@ -502,7 +531,7 @@ function renderFilms() {
   const avgTicket = totalAdm ? total / totalAdm : null;
 
   el.innerHTML = `<article class="card">${head}
-    <div class="kpis compact">
+    <div class="film-kpis"><div class="kpis compact">
       ${kpi("Összbevétel", fmtFt(total), `${fmtInt(totalAdm)} néző`)}
       ${kpi(`Nyitó ${N.one}${S.filmMetric === "adm" ? " (néző)" : ""}`, S.filmMetric === "adm" ? fmtInt(open.adm) : fmtFt(open.rev), openRank ? `${openRank}. legjobb nyitás 2016 óta` : "&nbsp;")}
       ${kpi("Multiplikátor", mult ? nf1.format(mult) + "×" : "–", "összbevétel / nyitás")}
@@ -579,7 +608,7 @@ function distColor(d) {
 function periodRange() {
   const M = S.M[S.mode], v = $("distRange").value, pi = S.period;
   if (v === "period") return [[pi], fmtPeriod(M.periods[pi])];
-  if (v[0] === "y") {
+  if (/^y\d{4}$/.test(v)) {
     const y = +v.slice(1), a = [];
     M.meta.forEach((m, i) => { if (m.year === y) a.push(i); });
     const lastI = a[a.length - 1];
@@ -633,13 +662,13 @@ function renderDistributors() {
     data: { labels: top.map(e => e[0]), datasets: [{ data: top.map(e => e[1].rev / tot), backgroundColor: top.map(e => distColor(e[0])), borderRadius: 4, borderSkipped: "start" }] },
     options: { indexAxis: "y", plugins: { legend: { display: false }, tooltip: { callbacks: { label: it => { const o = top[it.dataIndex][1]; return [`${share(o.rev / tot)} · ${fmtFt(o.rev)}`, `${o.films.size} film`]; } } } },
       scales: { x: { ticks: { callback: v => Math.round(v * 100) + "%" }, grid: { color: () => css("--grid") }, border: { display: false } }, y: { ...axisPlain, ticks: { autoSkip: false } } } } });
-  $("distTable").innerHTML = `<thead><tr><th>Forgalmazó</th><th class="n">Részes.</th><th class="n">${fullYear ? "vs. előző év" : "vs. tavaly"}</th><th class="n">Bevétel</th><th class="n">Filmek</th><th>Legjobb film</th></tr></thead><tbody>` +
+  $("distTable").innerHTML = `<thead><tr><th>Forgalmazó</th><th class="n">Részes.</th><th class="n">${fullYear ? "vs. előző év" : "vs. tavaly"}</th><th class="n">Bevétel</th><th class="n lp">Filmek</th><th class="lp">Legjobb film</th></tr></thead><tbody>` +
     list.map(([d, o]) => {
       const ps = prevTot ? (prevAgg.get(d) || 0) / prevTot : null, cs = o.rev / tot;
       const dd = ps != null ? (cs - ps) * 100 : null;
       return `<tr class="${d === S.dist ? "sel" : ""}"><td class="t1"><span class="sw" style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${distColor(d)};margin-right:6px"></span>${esc(d)}</td>
       <td class="n">${share(cs)}</td><td class="n">${dd == null ? "–" : `<span class="delta ${dd > 0.05 ? "up" : dd < -0.05 ? "down" : ""}">${Math.abs(dd).toFixed(1).replace(".", ",")} pp</span>`}</td>
-      <td class="n">${fmtFt(o.rev)}</td><td class="n">${o.films.size}</td><td>${o.best ? esc(trunc(filmName(o.best[0]), 30)) : "–"}</td></tr>`;
+      <td class="n">${fmtFt(o.rev)}</td><td class="n lp">${o.films.size}</td><td class="lp">${o.best ? esc(trunc(filmName(o.best[0]), 30)) : "–"}</td></tr>`;
     }).join("") + "</tbody>";
 
   renderDistYears(M);
@@ -653,7 +682,7 @@ function renderDistributors() {
     for (const r of W.byPeriod[i]) { const d = filmDist(r.f); o.set(d, (o.get(d) || 0) + r.rev); }
     months.set(k, o);
   });
-  const keys = [...months.keys()].sort().slice(-36);
+  const keys = [...months.keys()].sort().slice(isM() ? -18 : -36);
   const tops = distRanking().slice(0, 7);
   const groups = [...tops, "Egyéb"];
   const sets = groups.map((g, gi) => ({
@@ -756,16 +785,23 @@ function renderRecords() {
   if (A && A.items) {
     $("allTime").innerHTML = `<thead><tr><th class="n">#</th><th>Film</th><th class="n">Bemutató</th><th class="n">Bevétel</th><th class="n">Látogató</th></tr></thead><tbody>` +
       A.items.filter(x => !S.dist || fold(x.dist).includes(fold(S.dist).split(" ")[0])).slice(0, 50).map((x, i) => `<tr><td class="n">${i + 1}</td><td><div class="t1">${esc(titleCase(x.hu))}</div><div class="t2">${esc(x.dist)}</div></td><td class="n">${x.release ? x.release.slice(0, 4) : "–"}</td><td class="n">${fmtFt(x.rev)}</td><td class="n">${fmtInt(x.adm)}</td></tr>`).join("") + "</tbody>";
+    $("allTimeM").innerHTML = A.items.filter(x => !S.dist || fold(x.dist).includes(fold(S.dist).split(" ")[0])).slice(0, 50).map((x, i) => mrow({
+      rank: i + 1, title: esc(titleCase(x.hu)), sub: `${esc(x.dist)} · ${x.release ? x.release.slice(0, 4) : "–"}`,
+      val: fmtFt(x.rev), chg: `<span class="ms">${fmtInt(x.adm)} néző</span>` })).join("");
     $("allTimeNote").textContent = `Forrás: ${decodeURIComponent(A.source.split("/").pop())}. Nominális forintösszegek, a régebbi filmek a látogatószám alapján vethetők össze igazságosabban.`;
   }
   $("openTitle").textContent = `Legerősebb nyitó ${N.one}k`;
   const op = openings(M).filter(r => inDist(r.f)).slice(0, 30);
   $("openings").innerHTML = `<thead><tr><th class="n">#</th><th colspan="2">Film</th><th class="n">Év</th><th class="n">Nyitás</th><th class="n">Látogató</th></tr></thead><tbody>` +
     op.map((r, i) => `<tr class="click" data-f="${r.f}"><td class="n">${i + 1}</td><td class="pcell">${posterImg(r.f)}</td><td><div class="t1">${esc(filmName(r.f))}</div><div class="t2">${esc(filmDist(r.f))}</div></td><td class="n">${M.periods[r.p][0].slice(0, 4)}</td><td class="n">${fmtFt(r.rev)}</td><td class="n">${fmtInt(r.adm)}</td></tr>`).join("") + "</tbody>";
+  $("openingsM").innerHTML = op.map((r, i) => mrow({ f: r.f, rank: i + 1, attrs: `data-f="${r.f}"`, title: esc(filmName(r.f)),
+    sub: `${esc(filmDist(r.f))} · ${M.periods[r.p][0].slice(0, 4)}`, val: fmtFt(r.rev), chg: `<span class="ms">${fmtInt(r.adm)} néző</span>` })).join("");
   const best = totalsOf(M).map((t, i) => [i, t]).sort((a, b) => b[1].rev - a[1].rev).slice(0, 20);
   $("bestTitle").textContent = S.dist ? `A(z) ${S.dist} legerősebb időszakai` : "Legerősebb időszakok összbevétel szerint";
   $("bestPeriods").innerHTML = `<thead><tr><th class="n">#</th><th>Időszak</th><th class="n">Bevétel</th><th class="n">Látogató</th><th>Első helyezett</th></tr></thead><tbody>` +
     best.map(([i, t], k) => `<tr class="click" data-p="${i}"><td class="n">${k + 1}</td><td>${fmtPeriod(M.periods[i])}</td><td class="n">${fmtFt(t.rev)}</td><td class="n">${fmtInt(t.adm)}</td><td>${fr(M.byPeriod[i])[0] ? esc(filmName(fr(M.byPeriod[i])[0].f)) : "–"}</td></tr>`).join("") + "</tbody>";
+  $("bestPeriodsM").innerHTML = best.map(([i, t], k) => mrow({ rank: k + 1, attrs: `data-p="${i}"`, title: fmtPeriod(M.periods[i]),
+    sub: fr(M.byPeriod[i])[0] ? "1.: " + esc(filmName(fr(M.byPeriod[i])[0].f)) : "", val: fmtFt(t.rev), chg: `<span class="ms">${fmtInt(t.adm)} néző</span>` })).join("");
 }
 const fold = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const titleCase = s => s ? s.toLocaleLowerCase("hu").replace(/(^|[\s:(\-–.])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase("hu")) : s;
@@ -793,6 +829,10 @@ function render() {
   document.querySelectorAll(".view").forEach(v => v.hidden = v.id !== "v-" + t);
   document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === t));
   $("controls").style.display = t === "utmutato" ? "none" : "";
+  document.querySelector(".top .mode").classList.toggle("off", t === "bemutatok" || t === "utmutato");
+  const act = document.querySelector(`#tabs a[data-tab="${t}"]`);
+  if (act && isM()) act.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
+  tabFades();
   $("controls").classList.toggle("only-dist", t === "bemutatok");
   if (t === "attekintes") renderOverview();
   else if (t === "piac") renderMarket();
@@ -800,6 +840,12 @@ function render() {
   else if (t === "forgalmazok") renderDistributors();
   else if (t === "bemutatok") renderReleases();
   else if (t === "rekordok") renderRecords();
+}
+/** a fülsor szélein halványítás, ha van még görgethető tartalom */
+function tabFades() {
+  const n = $("tabs");
+  n.classList.toggle("fade-l", n.scrollLeft > 4);
+  n.classList.toggle("fade-r", n.scrollLeft + n.clientWidth < n.scrollWidth - 4);
 }
 function route() {
   const h = location.hash.replace(/^#/, "") || "attekintes";
@@ -846,12 +892,16 @@ function bind() {
     renderCompare();
   });
   document.addEventListener("click", e => {
-    const tr = e.target.closest("tr[data-f]");
+    const tr = e.target.closest("tr[data-f], .click[data-f]");
     if (tr) { openFilm(+tr.dataset.f); return; }
-    const tp = e.target.closest("tr[data-p]");
+    const tp = e.target.closest("tr[data-p], .click[data-p]");
     if (tp) { S.period = +tp.dataset.p; $("periodSel").value = S.period; location.hash = "#attekintes"; }
   });
   window.addEventListener("hashchange", route);
+  $("tabs").addEventListener("scroll", tabFades, { passive: true });
+  window.addEventListener("resize", tabFades);
+  // a töréspont átlépésekor a grafikonok újrarajzolása a mobilos/asztali beállításokkal
+  MQ.addEventListener?.("change", () => { chartDefaults(); render(); });
   const mq = window.matchMedia("(prefers-color-scheme: dark)");
   mq.addEventListener?.("change", () => { chartDefaults(); render(); });
 }

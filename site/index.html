@@ -22,15 +22,15 @@
       <a href="#rekordok" data-tab="rekordok">Rekordok</a>
       <a href="#utmutato" data-tab="utmutato">Útmutató</a>
     </nav>
+    <div class="seg mode" role="group" aria-label="Időszak típusa">
+      <button data-mode="weekly" class="on" title="Heti toplista: csütörtöktől szerdáig">Heti</button>
+      <button data-mode="weekend" title="Hétvégi toplista: csütörtöktől vasárnapig">Hétvégi</button>
+    </div>
   </div>
 </header>
 
 <main class="wrap">
   <div class="controls" id="controls">
-    <div class="seg mode" role="group" aria-label="Időszak típusa">
-      <button data-mode="weekly" class="on">Heti (csüt–szer)</button>
-      <button data-mode="weekend">Hétvégi (csüt–vas)</button>
-    </div>
     <label class="ctl per">Időszak
       <select id="periodSel"></select>
     </label>
@@ -53,7 +53,8 @@
       </article>
       <article class="card">
         <h2>Top 10 bevétel szerint</h2>
-        <div class="chart h320"><canvas id="cTop10"></canvas></div>
+        <div class="chart h320 only-desktop"><canvas id="cTop10"></canvas></div>
+        <ol class="hbar only-mobile" id="top10M"></ol>
       </article>
     </div>
     <article class="card">
@@ -61,7 +62,8 @@
         <h2 id="toplistTitle">Toplista</h2>
         <label class="chk"><input type="checkbox" id="showAll"> összes film</label>
       </div>
-      <div class="table-wrap"><table class="tbl" id="toplist"></table></div>
+      <div class="table-wrap only-desktop"><table class="tbl" id="toplist"></table></div>
+      <ul class="mlist only-mobile" id="toplistM"></ul>
       <p class="note">A változás az előző azonos típusú időszakhoz képest értendő. Az átlagos jegyár = bevétel / látogató. Kattints egy filmre az életciklusáért.</p>
     </article>
   </section>
@@ -85,7 +87,7 @@
     </article>
     <article class="card">
       <h2>Éves összesítés</h2>
-      <div class="table-wrap"><table class="tbl" id="yearTable"></table></div>
+      <div class="table-wrap"><table class="tbl sticky1" id="yearTable"></table></div>
       <p class="note">Az éves összeg a feldolgozott toplisták összege; ha egy hét táblája hiányzik a forrásból, az év alulbecsült. A „hetek” oszlop mutatja a lefedettséget.</p>
     </article>
   </section>
@@ -127,12 +129,12 @@
       </article>
       <article class="card">
         <h2>Forgalmazói tábla</h2>
-        <div class="table-wrap"><table class="tbl" id="distTable"></table></div>
+        <div class="table-wrap"><table class="tbl sticky1" id="distTable"></table></div>
       </article>
     </div>
     <article class="card">
       <h2>Részesedés évenként (bevétel)</h2>
-      <div class="table-wrap"><table class="tbl matrix" id="distYears"></table></div>
+      <div class="table-wrap"><table class="tbl matrix sticky1" id="distYears"></table></div>
       <p class="note">Az elmúlt 3 év 10 legnagyobb forgalmazója (és a szűrt forgalmazó). Minél sötétebb a cella, annál nagyobb a részesedés. Egy adott év részletes listájához válaszd az évet a „Tartomány” menüben.</p>
     </article>
     <article class="card">
@@ -159,18 +161,21 @@
     <div class="grid2">
       <article class="card">
         <h2>Minden idők legnagyobb bevételei</h2>
-        <div class="table-wrap"><table class="tbl" id="allTime"></table></div>
+        <div class="table-wrap only-desktop"><table class="tbl" id="allTime"></table></div>
+        <ul class="mlist only-mobile" id="allTimeM"></ul>
         <p class="note" id="allTimeNote"></p>
       </article>
       <article class="card">
         <h2 id="openTitle">Legerősebb nyitások</h2>
-        <div class="table-wrap"><table class="tbl" id="openings"></table></div>
+        <div class="table-wrap only-desktop"><table class="tbl" id="openings"></table></div>
+        <ul class="mlist only-mobile" id="openingsM"></ul>
         <p class="note">Nyitó időszak = a film első hete/hétvégéje a kiválasztott típusú toplistákban (2016 augusztusától).</p>
       </article>
     </div>
     <article class="card">
       <h2 id="bestTitle">Legerősebb időszakok összbevétel szerint</h2>
-      <div class="table-wrap"><table class="tbl" id="bestPeriods"></table></div>
+      <div class="table-wrap only-desktop"><table class="tbl" id="bestPeriods"></table></div>
+      <ul class="mlist only-mobile" id="bestPeriodsM"></ul>
     </article>
   </section>
 
