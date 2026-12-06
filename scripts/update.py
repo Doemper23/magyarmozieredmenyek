@@ -1,0 +1,414 @@
+#!/usr/bin/env python3
+"""MME adatfrissítő.
+
+1. Lekéri a filmforgalmazok.hu WordPress médiatárának listáját (REST API).
+2. Letölti a még fel nem dolgozott heti / hétvégi Excel-táblákat,
+   és periódusonként JSON-ba menti őket (data/parsed/...).
+3. Letölti a legfrissebb bemutatónaptárat (Megjelenes) és minden idők
+   toplistáját (AllTimeTop).
+4. Összeállítja a frontend által használt adatfájlokat (site/data/*.json).
+
+Futtatás:  python scripts/update.py            (inkrementális)
+           python scripts/update.py --rebuild  (csak a site/data újraépítése)
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import io
+import json
+import re
+import sys
+import time
+import unicodedata
+import urllib.parse
+import urllib.request
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import openpyxl
+import xlrd
+
+ROOT = Path(__file__).resolve().parent.parent
+PARSED = ROOT / "data" / "parsed"
+SITE_DATA = ROOT / "site" / "data"
+BASE = "https://filmforgalmazok.hu"
+UA = "MME-data-updater/1.0 (+https://github.com/)"
+
+KIND_RE = {
+    "heti": re.compile(r"^heti-eredmenyek-(\d{8})-(\d{8})", re.I),
+    "hetvegi": re.compile(r"^hetvegi-eredmenyek-(\d{8})-(\d{8})", re.I),
+}
+MEGJ_RE = re.compile(r"^megjelenes-(\d{8})\.xlsx?$", re.I)
+ALLTIME_RE = re.compile(r"^alltimetop-(\d{8})\.xlsx?$", re.I)
+
+
+# --------------------------------------------------------------------------- utils
+def ascii_fold(s: str) -> str:
+    s = unicodedata.normalize("NFKD", s)
+    return "".join(c for c in s if not unicodedata.combining(c))
+
+
+def http_get(url: str, retries: int = 4) -> bytes:
+    last = None
+    parts = urllib.parse.urlsplit(url)
+    url = urllib.parse.urlunsplit(parts._replace(path=urllib.parse.quote(urllib.parse.unquote(parts.path))))
+    for i in range(retries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()
+        except Exception as e:  # noqa: BLE001
+            last = e
+            time.sleep(1 + 2 * i)
+    raise RuntimeError(f"Letöltés sikertelen: {url}: {last}")
+
+
+def clean(v):
+    if isinstance(v, str):
+        v = v.replace("\xa0", " ").strip()
+        v = re.sub(r"\s+", " ", v)
+        return v or None
+    return v
+
+
+def num(v):
+    v = clean(v)
+    if v is None or v == "":
+        return None
+    if isinstance(v, (int, float)):
+        return v
+    try:
+        return float(str(v).replace(" ", "").replace(",", "."))
+    except ValueError:
+        return None
+
+
+def to_date(v, datemode=0):
+    """Excel sorszám / datetime / 'YYYY.MM.DD.' -> 'YYYY-MM-DD'."""
+    v = clean(v)
+    if v is None:
+        return None
+    if isinstance(v, dt.datetime):
+        return v.date().isoformat()
+    if isinstance(v, dt.date):
+        return v.isoformat()
+    if isinstance(v, (int, float)):
+        if 20000 < v < 80000:
+            try:
+                return xlrd.xldate_as_datetime(v, datemode).date().isoformat()
+            except Exception:  # noqa: BLE001
+                return None
+        return None
+    m = re.match(r"(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})", str(v))
+    if m:
+        return f"{int(m[1]):04d}-{int(m[2]):02d}-{int(m[3]):02d}"
+    return None
+
+
+def ymd(s: str) -> str:
+    return f"{s[:4]}-{s[4:6]}-{s[6:]}"
+
+
+def read_rows(content: bytes, filename: str):
+    """Egy munkafüzet lapjai: [(lapnév, [[cellák], ...]), ...] és datemode."""
+    if filename.lower().endswith(".xlsx") or content[:2] == b"PK":
+        wb = openpyxl.load_workbook(io.BytesIO(content), data_only=True, read_only=True)
+        out = []
+        for ws in wb.worksheets:
+            out.append((ws.title, [list(r) for r in ws.iter_rows(values_only=True)]))
+        return out, 0
+    wb = xlrd.open_workbook(file_contents=content)
+    return [(sh.name, [sh.row_values(i) for i in range(sh.nrows)]) for sh in wb.sheets()], wb.datemode
+
+
+# --------------------------------------------------------------------------- media list
+def fetch_media() -> list[dict]:
+    """A teljes médiatár listája; az X-WP-TotalPages fejléc alapján lapoz."""
+    items, page, total_pages = [], 1, 1
+    while page <= total_pages:
+        url = f"{BASE}/wp-json/wp/v2/media?per_page=100&page={page}&_fields=id,date,source_url"
+        for i in range(5):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": UA})
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    total_pages = int(r.headers.get("X-WP-TotalPages") or total_pages)
+                    batch = json.loads(r.read())
+                break
+            except Exception as e:  # noqa: BLE001
+                if i == 4:
+                    raise RuntimeError(f"Médiatár lekérése sikertelen ({page}. oldal): {e}") from e
+                time.sleep(3 + 5 * i)
+        items += batch
+        page += 1
+    return items
+
+
+def classify(media: list[dict]):
+    """Periódusonként a legutoljára feltöltött heti / hétvégi fájl, plusz a legfrissebb Megjelenes / AllTimeTop."""
+    best: dict[tuple, dict] = {}
+    megj, alltime = None, None
+    for m in media:
+        url = m["source_url"]
+        fn = ascii_fold(urllib.parse.unquote(url.rsplit("/", 1)[1]))
+        if fn.lower().endswith(".pdf"):
+            continue
+        for kind, rx in KIND_RE.items():
+            mm = rx.match(fn)
+            if mm:
+                key = (kind, ymd(mm[1]))
+                rec = {"kind": kind, "start": ymd(mm[1]), "end": ymd(mm[2]), "url": url,
+                       "media_id": m["id"], "uploaded": m["date"]}
+                if key not in best or rec["uploaded"] > best[key]["uploaded"]:
+                    best[key] = rec
+        if MEGJ_RE.match(fn) and (megj is None or m["date"] > megj["date"]):
+            megj = m
+        if ALLTIME_RE.match(fn) and (alltime is None or m["date"] > alltime["date"]):
+            alltime = m
+    return best, megj, alltime
+
+
+# --------------------------------------------------------------------------- toplist parser
+def parse_toplist(content: bytes, filename: str) -> list[dict]:
+    sheets, datemode = read_rows(content, filename)
+    _, rows = sheets[0]
+    # fejléc keresése: 'Original Title' a B oszlopban
+    hdr = None
+    for i, r in enumerate(rows[:10]):
+        if len(r) > 1 and isinstance(r[1], str) and "original title" in r[1].lower():
+            hdr = i
+            break
+    if hdr is None:
+        raise ValueError("nem található fejléc")
+    out = []
+    for r in rows[hdr + 2:]:
+        r = list(r) + [None] * 13
+        label = clean(r[1])
+        if isinstance(label, str) and label.upper() in ("TOTAL", "ÖSSZESEN"):
+            break
+        if not label or (isinstance(label, str) and label.upper().startswith("TOP ")):
+            continue
+        rev = num(r[7])
+        if rev is None:
+            continue  # nem érkezett adat
+        out.append({
+            "orig": str(label),
+            "hu": str(clean(r[2]) or label),
+            "release": to_date(r[3], datemode),
+            "dist": str(clean(r[4]) or ""),
+            "screens": num(r[5]),
+            "week": num(r[6]),
+            "rev": rev,
+            "adm": num(r[8]),
+            "prev": num(r[9]),
+            "cum_rev": num(r[11]),
+            "cum_adm": num(r[12]),
+        })
+    out.sort(key=lambda x: -(x["rev"] or 0))
+    for i, x in enumerate(out, 1):
+        x["rank"] = i
+    return out
+
+
+# --------------------------------------------------------------------------- releases parser
+def parse_releases(content: bytes, filename: str, today: str) -> list[dict]:
+    sheets, datemode = read_rows(content, filename)
+    _, rows = sheets[0]
+    out, cur = [], None
+    for r in rows[2:]:
+        r = list(r) + [None] * 10
+        d = to_date(r[1], datemode) if isinstance(r[1], (int, float, dt.date)) else None
+        if d:
+            cur = d
+        title = clean(r[2])
+        if not title or not cur:
+            continue
+        rating = re.findall(r"\(([^)]*)\)", str(title))
+        base = re.sub(r"\s*\([^)]*\)", "", str(title)).strip()
+        out.append({
+            "date": cur,
+            "orig": base,
+            "hu": clean(r[3]) or None,
+            "dist": clean(r[4]) or "",
+            "genre": clean(r[5]) or "",
+            "imdb": clean(r[6]) or None,
+            "tags": [t for t in rating if t],
+        })
+    since = (dt.date.fromisoformat(today) - dt.timedelta(days=7)).isoformat()
+    return [x for x in out if x["date"] >= since]
+
+
+# --------------------------------------------------------------------------- all time parser
+def parse_alltime(content: bytes, filename: str) -> list[dict]:
+    sheets, datemode = read_rows(content, filename)
+    _, rows = sheets[0]
+    best: dict[tuple, dict] = {}
+    for r in rows[2:]:
+        r = list(r) + [None] * 9
+        title, rev = clean(r[1]), num(r[5])
+        if not title or not rev:
+            continue
+        rel = to_date(r[4], datemode)
+        rec = {"hu": str(title), "orig": str(clean(r[2]) or ""), "dist": str(clean(r[3]) or ""),
+               "release": rel, "rev": rev, "adm": num(r[6])}
+        k = (rec["hu"], rel)
+        if k not in best or rev > best[k]["rev"]:
+            best[k] = rec  # a forrásban előfordulnak duplikált sorok
+    return sorted(best.values(), key=lambda x: -x["rev"])[:250]
+
+
+# --------------------------------------------------------------------------- normalisation
+DIST_ALIASES = {
+    "uip duna": "UIP", "uip-duna": "UIP", "uip": "UIP",
+    "forum": "Forum", "forum hungary": "Forum", "fórum": "Forum", "fórum hungary": "Forum",
+    "intercom": "InterCom",
+    "mozinet": "MoziNet",
+    "ads": "ADS", "ads service": "ADS",
+    "vertigo": "Vertigo", "vertigo média": "Vertigo", "vertigo media": "Vertigo",
+    "budapest film": "Budapest Film",
+    "cinetel": "Cinetel Media Distribution",
+    "prorom": "Prorom",
+}
+
+
+def norm_dist(d: str) -> str:
+    key = re.sub(r"\s+", " ", (d or "").strip()).lower()
+    key = key.replace(" kft.", "").replace(" kft", "") if key not in DIST_ALIASES else key
+    return DIST_ALIASES.get(key, d.strip() if d else "ismeretlen")
+
+
+def norm_title(t: str) -> str:
+    t = ascii_fold(t or "").lower()
+    t = re.sub(r"\(\d+e?\)|\(art\)", "", t)
+    return re.sub(r"[^a-z0-9]+", "", t)
+
+
+# --------------------------------------------------------------------------- build
+def build_site():
+    SITE_DATA.mkdir(parents=True, exist_ok=True)
+    films: dict[str, dict] = {}
+    film_keys_by_title: dict[str, list[str]] = defaultdict(list)
+
+    def film_id(row) -> str:
+        nt = norm_title(row["orig"]) or norm_title(row["hu"])
+        rel = row["release"] or ""
+        # azonos cím, közeli (<=120 nap) bemutató -> ugyanaz a film
+        for k in film_keys_by_title[nt]:
+            r2 = films[k]["release"] or ""
+            if not rel or not r2 or abs((dt.date.fromisoformat(rel) - dt.date.fromisoformat(r2)).days) <= 120:
+                return k
+        k = f"{nt}|{rel}"
+        film_keys_by_title[nt].append(k)
+        films[k] = {"orig": row["orig"], "hu": row["hu"], "release": rel, "dists": Counter()}
+        return k
+
+    out_modes = {}
+    for kind, label in (("heti", "weekly"), ("hetvegi", "weekend")):
+        files = sorted((PARSED / kind).glob("*.json"))
+        periods, rows = [], []
+        for pi, f in enumerate(files):
+            d = json.loads(f.read_text("utf-8"))
+            periods.append([d["start"], d["end"]])
+            for r in d["rows"]:
+                k = film_id(r)
+                fm = films[k]
+                fm["dists"][norm_dist(r["dist"])] += 1
+                fm["hu"] = r["hu"] or fm["hu"]  # a legújabb magyar cím
+                rows.append([pi, k, r["rank"], r["screens"], r["week"], r["rev"], r["adm"],
+                             r["prev"], r["cum_rev"], r["cum_adm"]])
+        out_modes[label] = (periods, rows)
+
+    keys = sorted(films, key=lambda k: (films[k]["release"] or "", films[k]["orig"]))
+    idx = {k: i for i, k in enumerate(keys)}
+    film_list = [[films[k]["orig"], films[k]["hu"], films[k]["dists"].most_common(1)[0][0]
+                  if films[k]["dists"] else "", films[k]["release"]] for k in keys]
+
+    def compact(v):
+        if isinstance(v, float) and v.is_integer():
+            return int(v)
+        if isinstance(v, float):
+            return round(v, 2)
+        return v
+
+    generated = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+    (SITE_DATA / "films.json").write_text(json.dumps(
+        {"generated": generated, "cols": ["orig", "hu", "dist", "release"], "films": film_list},
+        ensure_ascii=False, separators=(",", ":")), "utf-8")
+    for label, (periods, rows) in out_modes.items():
+        crow = [[r[0], idx[r[1]]] + [compact(v) for v in r[2:]] for r in rows]
+        (SITE_DATA / f"{label}.json").write_text(json.dumps(
+            {"generated": generated,
+             "cols": ["period", "film", "rank", "screens", "week", "rev", "adm", "prev", "cum_rev", "cum_adm"],
+             "periods": periods, "rows": crow}, ensure_ascii=False, separators=(",", ":")), "utf-8")
+
+    for name in ("releases", "alltime"):
+        src = PARSED / f"{name}.json"
+        if src.exists():
+            (SITE_DATA / f"{name}.json").write_text(src.read_text("utf-8"), "utf-8")
+
+    meta = {"generated": generated, "source": BASE,
+            "weekly_last": out_modes["weekly"][0][-1] if out_modes["weekly"][0] else None,
+            "weekend_last": out_modes["weekend"][0][-1] if out_modes["weekend"][0] else None,
+            "films": len(film_list)}
+    (SITE_DATA / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), "utf-8")
+    print(f"Build kész: {len(film_list)} film, {len(out_modes['weekly'][0])} hét, "
+          f"{len(out_modes['weekend'][0])} hétvége")
+
+
+def update(limit: int | None = None):
+    media = fetch_media()
+    print(f"Médiatár: {len(media)} fájl")
+    best, megj, alltime = classify(media)
+    manifest_path = PARSED / "manifest.json"
+    manifest = json.loads(manifest_path.read_text("utf-8")) if manifest_path.exists() else {}
+    todo = [r for (kind, start), r in sorted(best.items())
+            if manifest.get(f"{kind}/{start}", {}).get("media_id") != r["media_id"]]
+    if limit:
+        todo = todo[-limit:]
+    print(f"Feldolgozandó toplista: {len(todo)}")
+    errors = 0
+    for rec in todo:
+        try:
+            content = http_get(rec["url"])
+            rows = parse_toplist(content, rec["url"])
+        except Exception as e:  # noqa: BLE001
+            errors += 1
+            print(f"  HIBA {rec['url']}: {e}", file=sys.stderr)
+            continue
+        (PARSED / rec["kind"]).mkdir(parents=True, exist_ok=True)
+        (PARSED / rec["kind"] / f"{rec['start']}.json").write_text(json.dumps(
+            {"start": rec["start"], "end": rec["end"], "source": rec["url"], "rows": rows},
+            ensure_ascii=False, separators=(",", ":")), "utf-8")
+        manifest[f"{rec['kind']}/{rec['start']}"] = {"media_id": rec["media_id"], "url": rec["url"]}
+        print(f"  ok {rec['kind']} {rec['start']} ({len(rows)} film)")
+    today = dt.date.today().isoformat()
+    for m, name, fn in ((megj, "releases", parse_releases), (alltime, "alltime", parse_alltime)):
+        if not m:
+            continue
+        try:
+            c = http_get(m["source_url"])
+            data = fn(c, m["source_url"], today) if name == "releases" else fn(c, m["source_url"])
+            (PARSED / f"{name}.json").write_text(json.dumps(
+                {"source": m["source_url"], "uploaded": m["date"], "items": data},
+                ensure_ascii=False, separators=(",", ":")), "utf-8")
+            print(f"  ok {name} ({len(data)} tétel)")
+        except Exception as e:  # noqa: BLE001
+            errors += 1
+            print(f"  HIBA {m['source_url']}: {e}", file=sys.stderr)
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=0, sort_keys=True), "utf-8")
+    return errors
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--rebuild", action="store_true", help="csak a site/data újraépítése")
+    ap.add_argument("--limit", type=int, help="legfeljebb ennyi új toplistát dolgoz fel (teszteléshez)")
+    a = ap.parse_args()
+    errors = 0 if a.rebuild else update(a.limit)
+    build_site()
+    if errors:
+        print(f"{errors} hiba történt (a többi adat frissült)", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

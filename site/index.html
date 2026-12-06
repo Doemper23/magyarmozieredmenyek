@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MME – Magyar mozieredmények</title>
+<meta name="description" content="A Filmforgalmazók Egyesülete heti és hétvégi toplistáinak vizualizációja és értelmezése, hetente frissítve.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23257de0'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3EMME%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="#attekintes"><span class="logo">MME</span><span class="brand-sub">Magyar mozieredmények</span></a>
+    <nav class="tabs" id="tabs">
+      <a href="#attekintes" data-tab="attekintes">Áttekintés</a>
+      <a href="#piac" data-tab="piac">Piac</a>
+      <a href="#filmek" data-tab="filmek">Filmek</a>
+      <a href="#forgalmazok" data-tab="forgalmazok">Forgalmazók</a>
+      <a href="#bemutatok" data-tab="bemutatok">Bemutatók</a>
+      <a href="#rekordok" data-tab="rekordok">Rekordok</a>
+      <a href="#utmutato" data-tab="utmutato">Útmutató</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="controls" id="controls">
+    <div class="seg" role="group" aria-label="Időszak típusa">
+      <button data-mode="weekly" class="on">Heti (csüt–szer)</button>
+      <button data-mode="weekend">Hétvégi (csüt–vas)</button>
+    </div>
+    <label class="ctl">Időszak
+      <select id="periodSel"></select>
+    </label>
+    <span class="fresh" id="fresh"></span>
+  </div>
+
+  <div id="loading" class="loading">Adatok betöltése…</div>
+  <div id="error" class="error" hidden></div>
+
+  <!-- ÁTTEKINTÉS -->
+  <section id="v-attekintes" class="view" hidden>
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <article class="card insight">
+        <h2>Mit mutat ez az időszak?</h2>
+        <ul id="insights"></ul>
+      </article>
+      <article class="card">
+        <h2>Top 10 bevétel szerint</h2>
+        <div class="chart h320"><canvas id="cTop10"></canvas></div>
+      </article>
+    </div>
+    <article class="card">
+      <div class="card-head">
+        <h2 id="toplistTitle">Toplista</h2>
+        <label class="chk"><input type="checkbox" id="showAll"> összes film</label>
+      </div>
+      <div class="table-wrap"><table class="tbl" id="toplist"></table></div>
+      <p class="note">A változás az előző azonos típusú időszakhoz képest értendő. Az átlagos jegyár = bevétel / látogató. Kattints egy filmre az életciklusáért.</p>
+    </article>
+  </section>
+
+  <!-- PIAC -->
+  <section id="v-piac" class="view" hidden>
+    <article class="card">
+      <div class="card-head">
+        <h2>Összbevétel időszakonként, évek összevetése</h2>
+        <div class="seg small" id="mktMetric">
+          <button data-m="rev" class="on">Bevétel</button><button data-m="adm">Látogató</button>
+        </div>
+      </div>
+      <div class="chips" id="yearChips"></div>
+      <div class="chart h360"><canvas id="cYears"></canvas></div>
+    </article>
+    <article class="card">
+      <h2>Halmozott (év eleje óta) összesen</h2>
+      <div class="chart h320"><canvas id="cCum"></canvas></div>
+      <p class="note" id="cumNote"></p>
+    </article>
+    <article class="card">
+      <h2>Éves összesítés</h2>
+      <div class="table-wrap"><table class="tbl" id="yearTable"></table></div>
+      <p class="note">Az éves összeg a feldolgozott toplisták összege; ha egy hét táblája hiányzik a forrásból, az év alulbecsült. A „hetek” oszlop mutatja a lefedettséget.</p>
+    </article>
+  </section>
+
+  <!-- FILMEK -->
+  <section id="v-filmek" class="view" hidden>
+    <article class="card">
+      <label class="search">Film keresése
+        <input id="filmSearch" list="filmList" placeholder="Kezdd el gépelni a magyar vagy eredeti címet…" autocomplete="off">
+        <datalist id="filmList"></datalist>
+      </label>
+    </article>
+    <div id="filmDetail"></div>
+    <article class="card">
+      <h2>Életciklus-összevetés: halmozott bevétel a bemutató óta</h2>
+      <p class="note">Legfeljebb 4 film. A fenti keresővel kiválasztott film hozzáadható.</p>
+      <div class="chips" id="cmpChips"></div>
+      <div class="chart h360"><canvas id="cCmp"></canvas></div>
+    </article>
+  </section>
+
+  <!-- FORGALMAZÓK -->
+  <section id="v-forgalmazok" class="view" hidden>
+    <div class="controls inner">
+      <label class="ctl">Tartomány
+        <select id="distRange">
+          <option value="period">Kiválasztott időszak</option>
+          <option value="ytd" selected>Idei év eddig</option>
+          <option value="52">Elmúlt 52 hét</option>
+        </select>
+      </label>
+    </div>
+    <div class="grid2">
+      <article class="card">
+        <h2 id="distShareTitle">Piaci részesedés</h2>
+        <div class="chart h360"><canvas id="cDist"></canvas></div>
+      </article>
+      <article class="card">
+        <h2>Forgalmazói tábla</h2>
+        <div class="table-wrap"><table class="tbl" id="distTable"></table></div>
+      </article>
+    </div>
+    <article class="card">
+      <h2>Részesedés alakulása havonta (bevétel, 100%)</h2>
+      <div class="chart h360"><canvas id="cDistTrend"></canvas></div>
+      <p class="note">A 7 legnagyobb forgalmazó külön, a többi „Egyéb” néven összevonva. Egy hónaphoz az az időszak tartozik, amelyikben kezdődik.</p>
+    </article>
+  </section>
+
+  <!-- BEMUTATÓK -->
+  <section id="v-bemutatok" class="view" hidden>
+    <article class="card">
+      <div class="card-head">
+        <h2>Közelgő bemutatók</h2>
+        <label class="ctl">Forgalmazó <select id="relDist"><option value="">mind</option></select></label>
+      </div>
+      <div id="releases"></div>
+      <p class="note" id="relNote"></p>
+    </article>
+  </section>
+
+  <!-- REKORDOK -->
+  <section id="v-rekordok" class="view" hidden>
+    <div class="grid2">
+      <article class="card">
+        <h2>Minden idők legnagyobb bevételei</h2>
+        <div class="table-wrap"><table class="tbl" id="allTime"></table></div>
+        <p class="note" id="allTimeNote"></p>
+      </article>
+      <article class="card">
+        <h2 id="openTitle">Legerősebb nyitások</h2>
+        <div class="table-wrap"><table class="tbl" id="openings"></table></div>
+        <p class="note">Nyitó időszak = a film első hete/hétvégéje a kiválasztott típusú toplistákban (2016 augusztusától).</p>
+      </article>
+    </div>
+    <article class="card">
+      <h2>Legerősebb időszakok összbevétel szerint</h2>
+      <div class="table-wrap"><table class="tbl" id="bestPeriods"></table></div>
+    </article>
+  </section>
+
+  <!-- ÚTMUTATÓ -->
+  <section id="v-utmutato" class="view" hidden>
+    <article class="card prose">
+      <h2>Hogyan olvasd az adatokat?</h2>
+      <h3>Forrás és frissítés</h3>
+      <p>Az adatok a <a href="https://filmforgalmazok.hu/" rel="noopener">Filmforgalmazók Egyesülete</a> által közzétett Excel-táblákból származnak. Az MME hétfőnként automatikusan letölti az új táblákat. A <b>heti</b> toplista csütörtöktől szerdáig tart, és csütörtökön jelenik meg; a <b>hétvégi</b> csütörtöktől vasárnapig, és hétfőn jelenik meg. Hétfői frissítés után ezért a hétvégi adat a legfrissebb, a heti adat a megelőző csütörtöki.</p>
+      <h3>Mutatók</h3>
+      <ul>
+        <li><b>Bevétel</b>: bruttó jegybevétel forintban, a forgalmazók jelentése alapján.</li>
+        <li><b>Átlagos jegyár</b> = bevétel / látogatószám. Ha kiugróan alacsony, gyakori oka a kedvezményes vagy iskolai vetítés.</li>
+        <li><b>Változás</b>: a film bevételének változása az előző azonos típusú időszakhoz képest. Egy széles bemutatású filmnél a második héten −40…−60% a szokásos. Ennél kisebb esés erős szájhagyományra utal, nagyobb esés gyengére.</li>
+        <li><b>Multiplikátor</b> = teljes bevétel / nyitó heti bevétel. Megmutatja, mennyire „hosszú életű” egy film: a családi és a magyar filmek jellemzően magasabb értéket érnek el, a rajongói nyitású franchise-filmek alacsonyabbat.</li>
+        <li><b>Mozi / vászon (screens)</b>: a forrás nem minden filmhez közli, ezért üres is lehet.</li>
+        <li><b>Részesedés</b>: a forgalmazó filmjeinek bevétele az adott tartomány összbevételéből.</li>
+      </ul>
+      <h3>Korlátok</h3>
+      <ul>
+        <li>Csak azok a filmek szerepelnek, amelyekre a forgalmazó adatot közölt. A forrás jelöli a becsült adatokat is, ezt a jelölést (cellaszín) az MME nem tudja átvenni.</li>
+        <li>A filmek összekapcsolása a hetek között az eredeti cím és a bemutató dátuma alapján történik. Címváltozásnál egy film ritkán két külön tételként jelenhet meg.</li>
+        <li>2020–2021-ben a járvány miatt hosszabb szünetek vannak; ezek az idősoron nullák vagy hiányok.</li>
+        <li>Az összegek nominálisak, inflációval nem korrigáltak. A 2022 utáni jegyár-emelkedés miatt a forintos rekordok nem vethetők össze közvetlenül a látogatószámmal.</li>
+      </ul>
+    </article>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  Forrás: Filmforgalmazók Egyesülete (filmforgalmazok.hu). Az MME független, nem hivatalos feldolgozás. <span id="genInfo"></span>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
