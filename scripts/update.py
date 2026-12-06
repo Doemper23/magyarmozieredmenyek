@@ -39,6 +39,11 @@ KIND_RE = {
     "heti": re.compile(r"^heti-eredmenyek-(\d{8})-(\d{8})", re.I),
     "hetvegi": re.compile(r"^hetvegi-eredmenyek-(\d{8})-(\d{8})", re.I),
 }
+# Plakátok: a Dömetéka Supabase-projektjének mme-poster függvénye (a TMDb-kulcs ott van, titkos változóként).
+POSTER_URL = "https://yykrimvaagjqqovkdjfo.supabase.co/functions/v1/mme-poster"
+# nyilvános, böngészőbe való kulcs (ugyanaz, mint a domapp kapuban); a függvény maga nem igényel belépést
+POSTER_APIKEY = "sb_publishable_K60mdX2e28vrwhjC7bgtDA_Dfn7NrY2"
+POSTER_RETRY_DAYS = 30
 MEGJ_RE = re.compile(r"^megjelenes-(\d{8})\.xlsx?$", re.I)
 ALLTIME_RE = re.compile(r"^alltimetop-(\d{8})\.xlsx?$", re.I)
 
@@ -295,7 +300,47 @@ def norm_title(t: str) -> str:
 
 
 # --------------------------------------------------------------------------- build
-def build_site():
+def fetch_posters(films: dict[str, dict], order: list[str]) -> dict:
+    """Hiányzó plakátok lekérése (gyorsítótár: data/posters.json). Hiba esetén csendben kihagyja."""
+    path = ROOT / "data" / "posters.json"
+    cache = json.loads(path.read_text("utf-8")) if path.exists() else {}
+    today = dt.date.today()
+    todo = []
+    for k in order:  # a legújabb filmek elöl
+        c = cache.get(k)
+        if c and (c.get("p") or (today - dt.date.fromisoformat(c["at"])).days < POSTER_RETRY_DAYS):
+            continue
+        f = films[k]
+        y = int(f["release"][:4]) if f["release"] else None
+        todo.append({"k": k, "t": f["orig"], "h": f["hu"], "y": y})
+    if not todo:
+        return cache
+    print(f"Plakát keresése: {len(todo)} film")
+    got = 0
+    for i in range(0, len(todo), 40):
+        batch = todo[i:i + 40]
+        try:
+            req = urllib.request.Request(
+                POSTER_URL, data=json.dumps({"items": batch}).encode(), method="POST",
+                headers={"Content-Type": "application/json", "apikey": POSTER_APIKEY,
+                         "Authorization": f"Bearer {POSTER_APIKEY}", "User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=150) as r:
+                res = json.loads(r.read()).get("results", {})
+        except Exception as e:  # noqa: BLE001
+            print(f"  plakátkeresés kihagyva: {e}", file=sys.stderr)
+            break
+        for it in batch:
+            if it["k"] in res:
+                h = res[it["k"]]
+                cache[it["k"]] = {"id": h["id"], "p": h["p"], "at": today.isoformat()} if h else \
+                    {"id": None, "p": None, "at": today.isoformat()}
+                got += bool(h and h.get("p"))
+        path.write_text(json.dumps(cache, ensure_ascii=False, indent=0, sort_keys=True), "utf-8")
+    print(f"  {got} új plakát")
+    return cache
+
+
+def build_site(posters: bool = False):
     SITE_DATA.mkdir(parents=True, exist_ok=True)
     films: dict[str, dict] = {}
     film_keys_by_title: dict[str, list[str]] = defaultdict(list)
@@ -344,8 +389,14 @@ def build_site():
 
     keys = sorted(films, key=lambda k: (films[k]["release"] or "", films[k]["orig"]))
     idx = {k: i for i, k in enumerate(keys)}
+    pcache_path = ROOT / "data" / "posters.json"
+    if posters:
+        pc = fetch_posters(films, list(reversed(keys)))
+    else:
+        pc = json.loads(pcache_path.read_text("utf-8")) if pcache_path.exists() else {}
     film_list = [[films[k]["orig"], films[k]["hu"], films[k]["dists"].most_common(1)[0][0]
-                  if films[k]["dists"] else "", films[k]["release"]] for k in keys]
+                  if films[k]["dists"] else "", films[k]["release"],
+                  (pc.get(k) or {}).get("p"), (pc.get(k) or {}).get("id")] for k in keys]
 
     def compact(v):
         if isinstance(v, float) and v.is_integer():
@@ -356,7 +407,7 @@ def build_site():
 
     generated = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
     (SITE_DATA / "films.json").write_text(json.dumps(
-        {"generated": generated, "cols": ["orig", "hu", "dist", "release"], "films": film_list},
+        {"generated": generated, "cols": ["orig", "hu", "dist", "release", "poster", "tmdb"], "films": film_list},
         ensure_ascii=False, separators=(",", ":")), "utf-8")
     for label, (periods, rows) in out_modes.items():
         crow = [[r[0], idx[r[1]]] + [compact(v) for v in r[2:]] for r in rows]
@@ -368,7 +419,11 @@ def build_site():
     for name in ("releases", "alltime"):
         src = PARSED / f"{name}.json"
         if src.exists():
-            (SITE_DATA / f"{name}.json").write_text(src.read_text("utf-8"), "utf-8")
+            d = json.loads(src.read_text("utf-8"))
+            if name == "releases":
+                for it in d["items"]:
+                    it["dist"] = norm_dist(it["dist"])
+            (SITE_DATA / f"{name}.json").write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")), "utf-8")
 
     meta = {"generated": generated, "source": BASE,
             "weekly_last": out_modes["weekly"][0][-1] if out_modes["weekly"][0] else None,
@@ -427,9 +482,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rebuild", action="store_true", help="csak a site/data újraépítése")
     ap.add_argument("--limit", type=int, help="legfeljebb ennyi új toplistát dolgoz fel (teszteléshez)")
+    ap.add_argument("--no-posters", action="store_true", help="ne keressen új plakátokat")
     a = ap.parse_args()
     errors = 0 if a.rebuild else update(a.limit)
-    build_site()
+    build_site(posters=not a.rebuild and not a.no_posters)
     if errors:
         print(f"{errors} hiba történt (a többi adat frissült)", file=sys.stderr)
 

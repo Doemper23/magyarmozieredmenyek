@@ -45,6 +45,15 @@ filmforgalmazok.hu  ──(WP REST API: /wp-json/wp/v2/media)──►  scripts/
   Kézzel is indítható (*Actions → MME heti frissítés → Run workflow*).
 - A workflow-nak írási jog kell: *Settings → Actions → General → Workflow permissions:* **Read and write permissions**.
 
+## Plakátok (TMDb)
+
+- A plakátokat a Dömetéka Supabase-projektjében futó **`mme-poster`** edge function keresi meg (forrás: `supabase/functions/mme-poster/index.ts`).
+  A meglévő `TMDB_API_KEY` titkos változót használja, így a TMDb-kulcs nem kerül se a repóba, se a böngészőbe.
+- A függvény szándékosan szűk: hívásonként legfeljebb 40 film, csak cím+év keresés, és csak a TMDb-azonosítót és a plakát útvonalát adja vissza.
+- Az adatfrissítő (`scripts/update.py`) csak az új filmekre hívja meg; az eredmény a `data/posters.json` gyorsítótárba kerül.
+  A nem talált filmeket 30 nap múlva újra megpróbálja. `--no-posters` kapcsolóval kihagyható.
+- A képeket a böngésző közvetlenül az `image.tmdb.org`-ról tölti be.
+
 ## Helyi futtatás
 
 ```bash

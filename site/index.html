@@ -27,12 +27,15 @@
 
 <main class="wrap">
   <div class="controls" id="controls">
-    <div class="seg" role="group" aria-label="Időszak típusa">
+    <div class="seg mode" role="group" aria-label="Időszak típusa">
       <button data-mode="weekly" class="on">Heti (csüt–szer)</button>
       <button data-mode="weekend">Hétvégi (csüt–vas)</button>
     </div>
-    <label class="ctl">Időszak
+    <label class="ctl per">Időszak
       <select id="periodSel"></select>
+    </label>
+    <label class="ctl dist">Forgalmazó
+      <select id="distSel"><option value="">Minden forgalmazó</option></select>
     </label>
     <span class="fresh" id="fresh"></span>
   </div>
@@ -94,11 +97,15 @@
         <input id="filmSearch" list="filmList" placeholder="Kezdd el gépelni a magyar vagy eredeti címet…" autocomplete="off">
         <datalist id="filmList"></datalist>
       </label>
+      <div class="film-tools">
+        <span class="note">Mutató a grafikonokon:</span>
+        <div class="seg small" id="filmMetric"><button data-m="rev" class="on">Bevétel</button><button data-m="adm">Nézőszám</button></div>
+      </div>
     </article>
     <div id="filmDetail"></div>
     <article class="card">
-      <h2>Életciklus-összevetés: halmozott bevétel a bemutató óta</h2>
-      <p class="note">Legfeljebb 4 film. A fenti keresővel kiválasztott film hozzáadható.</p>
+      <h2 id="cmpTitle">Életciklus-összevetés</h2>
+      <p class="note">Legfeljebb 8 film. Minden megnyitott film (keresőből, toplistából, rekordokból) bekerül; a 9. a legrégebben hozzáadottat váltja. Egy címkére kattintva eltávolítható.</p>
       <div class="chips" id="cmpChips"></div>
       <div class="chart h360"><canvas id="cCmp"></canvas></div>
     </article>
@@ -109,9 +116,7 @@
     <div class="controls inner">
       <label class="ctl">Tartomány
         <select id="distRange">
-          <option value="period">Kiválasztott időszak</option>
           <option value="ytd" selected>Idei év eddig</option>
-          <option value="52">Elmúlt 52 hét</option>
         </select>
       </label>
     </div>
@@ -126,6 +131,11 @@
       </article>
     </div>
     <article class="card">
+      <h2>Részesedés évenként (bevétel)</h2>
+      <div class="table-wrap"><table class="tbl matrix" id="distYears"></table></div>
+      <p class="note">Az elmúlt 3 év 10 legnagyobb forgalmazója (és a szűrt forgalmazó). Minél sötétebb a cella, annál nagyobb a részesedés. Egy adott év részletes listájához válaszd az évet a „Tartomány” menüben.</p>
+    </article>
+    <article class="card">
       <h2>Részesedés alakulása havonta (bevétel, 100%)</h2>
       <div class="chart h360"><canvas id="cDistTrend"></canvas></div>
       <p class="note">A 7 legnagyobb forgalmazó külön, a többi „Egyéb” néven összevonva. Egy hónaphoz az az időszak tartozik, amelyikben kezdődik.</p>
@@ -137,7 +147,7 @@
     <article class="card">
       <div class="card-head">
         <h2>Közelgő bemutatók</h2>
-        <label class="ctl">Forgalmazó <select id="relDist"><option value="">mind</option></select></label>
+        <span class="note" id="relSummary"></span>
       </div>
       <div id="releases"></div>
       <p class="note" id="relNote"></p>
@@ -159,7 +169,7 @@
       </article>
     </div>
     <article class="card">
-      <h2>Legerősebb időszakok összbevétel szerint</h2>
+      <h2 id="bestTitle">Legerősebb időszakok összbevétel szerint</h2>
       <div class="table-wrap"><table class="tbl" id="bestPeriods"></table></div>
     </article>
   </section>
