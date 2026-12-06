@@ -6,10 +6,12 @@ name: MME heti frissítés
 
 on:
   schedule:
-    # Hétfő 15:23 és 20:23 UTC (16:23 / 21:23 budapesti téli idő).
-    # A hétvégi tábla hétfőn kora délután kerül fel; a második futás a késve feltöltött fájlokat fogja meg.
-    - cron: "23 15 * * 1"
-    - cron: "23 20 * * 1"
+    # A hétvégi tábla hétfőn, a heti tábla csütörtökön kerül fel. 2025 óta a feltöltések
+    # mediánja 12:45 UTC körül, 75%-uk 13:35 UTC-ig fent van -> fő futás ehhez +30 perc: 14:07 UTC
+    # (télen 15:07, nyáron 16:07 budapesti idő). Az esti futás a késve feltöltött fájlokat fogja meg.
+    # A GitHub ütemezett futásai 5–30 percet is késhetnek.
+    - cron: "7 14 * * 1,4"
+    - cron: "7 20 * * 1,4"
   workflow_dispatch:
 
 permissions:

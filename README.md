@@ -40,8 +40,8 @@ filmforgalmazok.hu  ──(WP REST API: /wp-json/wp/v2/media)──►  scripts/
 - **Élő cím:** https://mme.domapp.link (a domapp.link indítólapon is szerepel).
 - **Hosting:** Cloudflare Pages „mme” projekt, GitHub-integráció, production ág: `main`, build parancs nincs, kimeneti mappa: `site`.
   Minden `main`-re érkező commit 1–2 percen belül élesedik.
-- **Adatfrissítés:** a `.github/workflows/update.yml` **hétfőnként 15:23 és 20:23 UTC-kor** fut (a hétvégi tábla hétfő kora délután kerül fel),
-  letölti az új fájlokat, és commitolja a `data/` és `site/data/` változásait. A commit indítja az élesítést.
+- **Adatfrissítés:** a `.github/workflows/update.yml` **hétfőn és csütörtökön 14:07 és 20:07 UTC-kor** fut (a hétvégi tábla hétfőn, a heti csütörtökön kerül fel;
+  a 14:07-es futás a szokásos feltöltési idő + 30 perc, a 20:07-es a késve érkező fájlokat fogja meg), letölti az új fájlokat, és commitolja a `data/` és `site/data/` változásait. A commit indítja az élesítést.
   Kézzel is indítható (*Actions → MME heti frissítés → Run workflow*).
 - A workflow-nak írási jog kell: *Settings → Actions → General → Workflow permissions:* **Read and write permissions**.
 
