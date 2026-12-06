@@ -1,5 +1,9 @@
 name: MME heti frissítés
 
+# Letölti az új Excel-táblákat a filmforgalmazok.hu-ról, és commitolja a data/ és site/data/ változásait.
+# Az élesítést a Cloudflare Pages GitHub-integrációja végzi: minden main-re érkező commit 1–2 percen belül kimegy
+# az mme.domapp.link címre (build nincs, a kimeneti mappa: site).
+
 on:
   schedule:
     # Hétfő 15:23 és 20:23 UTC (16:23 / 21:23 budapesti téli idő).
@@ -7,14 +11,9 @@ on:
     - cron: "23 15 * * 1"
     - cron: "23 20 * * 1"
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ["site/**", "scripts/**", ".github/workflows/update.yml"]
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: mme-update
@@ -36,15 +35,9 @@ jobs:
         run: pip install -r scripts/requirements.txt
 
       - name: Adatok letöltése és feldolgozása
-        if: github.event_name != 'push'
         run: python scripts/update.py
 
-      - name: Csak újraépítés (kódváltozásnál)
-        if: github.event_name == 'push'
-        run: python scripts/update.py --rebuild
-
       - name: Változások commitolása
-        if: github.event_name != 'push'
         run: |
           git config user.name "mme-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -55,19 +48,3 @@ jobs:
             git commit -m "Adatfrissítés $(date -u +%Y-%m-%d)"
             git push
           fi
-
-      - uses: actions/configure-pages@v5
-
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-
-  deploy:
-    needs: update
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4

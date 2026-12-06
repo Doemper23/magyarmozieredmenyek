@@ -259,22 +259,33 @@ def parse_alltime(content: bytes, filename: str) -> list[dict]:
 
 # --------------------------------------------------------------------------- normalisation
 DIST_ALIASES = {
+    # kulcs: ékezet nélküli, kisbetűs, cégforma nélküli név
     "uip duna": "UIP", "uip-duna": "UIP", "uip": "UIP",
-    "forum": "Forum", "forum hungary": "Forum", "fórum": "Forum", "fórum hungary": "Forum",
+    "forum": "Forum", "forum hungary": "Forum",
     "intercom": "InterCom",
     "mozinet": "MoziNet",
     "ads": "ADS", "ads service": "ADS",
-    "vertigo": "Vertigo", "vertigo média": "Vertigo", "vertigo media": "Vertigo",
+    "vertigo": "Vertigo", "vertigo media": "Vertigo",
     "budapest film": "Budapest Film",
-    "cinetel": "Cinetel Media Distribution",
+    "cinetel": "Cinetel Media Distribution", "cinetel media distribution": "Cinetel Media Distribution",
     "prorom": "Prorom",
+    "bbm": "Big Bang Media", "big bang media": "Big Bang Media",
+    "kedd": "KEDD", "megafilm": "MegaFilm", "pannonia": "Pannonia", "pannonia ent.": "Pannonia",
+    "pannonia ent": "Pannonia", "pannonia entertainment": "Pannonia",
+    "cinesuper": "CineSuper", "szinfolt film": "Színfolt Film", "juno11": "JUNO11", "juno11 pictures": "JUNO11",
+    "cinefilco": "CinefilCo", "cirko film": "Cirko Film", "rozsa film": "Rózsa Film",
+    "piece of magic entertainment": "Piece of Magic Entertainment",
+    "one piece magic entertainment": "Piece of Magic Entertainment",
 }
 
 
 def norm_dist(d: str) -> str:
-    key = re.sub(r"\s+", " ", (d or "").strip()).lower()
-    key = key.replace(" kft.", "").replace(" kft", "") if key not in DIST_ALIASES else key
-    return DIST_ALIASES.get(key, d.strip() if d else "ismeretlen")
+    raw = re.sub(r"\s+", " ", (d or "").strip())
+    if not raw:
+        return "ismeretlen"
+    key = ascii_fold(raw).lower()
+    key = re.sub(r"[ ,]*\b(kft|zrt|bt)\b\.?$", "", key).strip()
+    return DIST_ALIASES.get(key, raw)
 
 
 def norm_title(t: str) -> str:
@@ -289,16 +300,28 @@ def build_site():
     films: dict[str, dict] = {}
     film_keys_by_title: dict[str, list[str]] = defaultdict(list)
 
+    hu_index: dict[str, list[str]] = defaultdict(list)
+
+    def close(a: str, b: str, days: int) -> bool:
+        return bool(a and b) and abs((dt.date.fromisoformat(a) - dt.date.fromisoformat(b)).days) <= days
+
     def film_id(row) -> str:
         nt = norm_title(row["orig"]) or norm_title(row["hu"])
+        nh = norm_title(row["hu"])
         rel = row["release"] or ""
-        # azonos cím, közeli (<=120 nap) bemutató -> ugyanaz a film
+        # 1) azonos eredeti cím, közeli (<=120 nap) vagy ismeretlen bemutató
         for k in film_keys_by_title[nt]:
             r2 = films[k]["release"] or ""
-            if not rel or not r2 or abs((dt.date.fromisoformat(rel) - dt.date.fromisoformat(r2)).days) <= 120:
+            if not rel or not r2 or close(rel, r2, 120):
+                return k
+        # 2) a forrás átírta az eredeti címet: azonos magyar cím és (majdnem) azonos bemutató
+        for k in hu_index.get(nh, []):
+            if close(rel, films[k]["release"] or "", 7):
+                film_keys_by_title[nt].append(k)
                 return k
         k = f"{nt}|{rel}"
         film_keys_by_title[nt].append(k)
+        hu_index[nh].append(k)
         films[k] = {"orig": row["orig"], "hu": row["hu"], "release": rel, "dists": Counter()}
         return k
 
@@ -313,7 +336,8 @@ def build_site():
                 k = film_id(r)
                 fm = films[k]
                 fm["dists"][norm_dist(r["dist"])] += 1
-                fm["hu"] = r["hu"] or fm["hu"]  # a legújabb magyar cím
+                fm["hu"] = r["hu"] or fm["hu"]  # a legújabb magyar és eredeti cím
+                fm["orig"] = r["orig"] or fm["orig"]
                 rows.append([pi, k, r["rank"], r["screens"], r["week"], r["rev"], r["adm"],
                              r["prev"], r["cum_rev"], r["cum_adm"]])
         out_modes[label] = (periods, rows)

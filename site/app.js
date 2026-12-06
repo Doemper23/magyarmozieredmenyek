@@ -82,7 +82,12 @@ function prepareMode(raw) {
   }));
   // előző időszaki bevétel: a forrás „előző” oszlopa, ha nincs, a saját előző sor (ha az közvetlenül előző periódus)
   for (const l of byFilm.values()) {
+    let run = 0;
     l.forEach((r, i) => {
+      // a forrás „összesen” oszlopa néha elírt (pl. egy nagyságrenddel kisebb): ilyenkor a saját összegzés a jobb becslés
+      run += r.rev || 0;
+      if (r.cumRev == null || r.cumRev < run * 0.9) r.cumRev = run;
+      if (r.cumAdm == null || (r.adm && r.cumAdm < r.adm)) r.cumAdm = null;
       if (r.prev == null && i > 0 && l[i - 1].p === r.p - 1) r.prev = l[i - 1].rev;
       r.chg = r.prev ? r.rev / r.prev - 1 : null;
       r.isNew = r.week === 1 || (i === 0 && (r.week == null || r.week <= 1));
@@ -136,6 +141,7 @@ function chartDefaults() {
   Chart.defaults.plugins.tooltip.borderWidth = 1;
   Chart.defaults.plugins.tooltip.padding = 10;
   Chart.defaults.maintainAspectRatio = false;
+  Chart.defaults.animation.duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 350;
 }
 function mkChart(id, cfg) {
   if (!window.Chart) return null;
@@ -491,7 +497,7 @@ function renderCompare() {
   const sets = S.cmp.map((f, i) => {
     const rs = M.byFilm.get(f) || [];
     const pts = []; let c = 0;
-    rs.forEach((r, k) => { c += r.rev; const w = r.week ?? k + 1; pts.push({ x: w, y: r.cumRev && r.cumRev >= c * 0.9 ? r.cumRev : c }); maxW = Math.max(maxW, w); });
+    rs.forEach((r, k) => { c += r.rev; const w = r.week ?? k + 1; pts.push({ x: w, y: r.cumRev }); maxW = Math.max(maxW, w); });
     return { label: trunc(filmName(f), 34), data: pts, borderColor: seriesColor(i), backgroundColor: seriesColor(i), borderWidth: 2, pointRadius: 2, pointHoverRadius: 5, tension: .2 };
   });
   mkChart("cCmp", { type: "line", data: { datasets: sets },
@@ -505,7 +511,8 @@ function distRanking() {
   // globális sorrend: teljes heti bevétel – ez rögzíti a színeket
   if (S._distRank) return S._distRank;
   const m = new Map();
-  for (const l of S.M.weekly.byPeriod) for (const r of l) m.set(filmDist(r.f), (m.get(filmDist(r.f)) || 0) + r.rev);
+  // az elmúlt ~3 év heti adatai alapján (a megszűnt forgalmazók ne foglaljanak színt)
+  for (const l of S.M.weekly.byPeriod.slice(-156)) for (const r of l) m.set(filmDist(r.f), (m.get(filmDist(r.f)) || 0) + r.rev);
   S._distRank = [...m.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
   return S._distRank;
 }
