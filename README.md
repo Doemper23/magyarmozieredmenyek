@@ -23,7 +23,7 @@ filmforgalmazok.hu  ──(WP REST API: /wp-json/wp/v2/media)──►  scripts/
                                        data/parsed/{heti,hetvegi}/<kezdőnap>.json  (gyorsítótár, verziózva)
                                                                 │
                                                                 ▼
-                                       site/data/*.json  ──►  site/ (statikus frontend, GitHub Pages)
+                                       site/data/*.json  ──►  site/ (statikus frontend, Cloudflare Pages)
 ```
 
 - **Forrásfájlok**: `Heti-eredmenyek-ÉÉÉÉHHNN-ÉÉÉÉHHNN.xls` (csüt–szer, csütörtökön jelenik meg),
@@ -35,18 +35,15 @@ filmforgalmazok.hu  ──(WP REST API: /wp-json/wp/v2/media)──►  scripts/
 - **Filmazonosítás**: normalizált eredeti cím + bemutató dátuma (±120 nap tűréssel).
 - **Forgalmazónevek**: a `DIST_ALIASES` tábla egységesíti (pl. `UIP Duna` → `UIP`).
 
-## Ütemezés
+## Élesítés és ütemezés
 
-A `.github/workflows/update.yml` **hétfőnként 15:23 és 20:23 UTC-kor** fut (a hétvégi tábla hétfő kora délután kerül fel),
-letölti az új fájlokat, commitolja a `data/` és `site/data/` változásait, majd kiteszi a `site/` mappát GitHub Pagesre.
-Kézzel is indítható (*Actions → MME heti frissítés → Run workflow*).
-
-### Egyszeri beállítás
-
-1. Merge-eld a fejlesztési ágat a `main`-be: ütemezett workflow csak az alapértelmezett ágon fut.
-2. *Settings → Pages → Build and deployment → Source:* **GitHub Actions**.
-3. *Settings → Actions → General → Workflow permissions:* **Read and write permissions** (a bot commitolni tud).
-4. Futtasd egyszer kézzel a workflow-t. Az oldal a `https://<felhasználó>.github.io/magyarmozieredmenyek/` címen lesz elérhető.
+- **Élő cím:** https://mme.domapp.link (a domapp.link indítólapon is szerepel).
+- **Hosting:** Cloudflare Pages „mme” projekt, GitHub-integráció, production ág: `main`, build parancs nincs, kimeneti mappa: `site`.
+  Minden `main`-re érkező commit 1–2 percen belül élesedik.
+- **Adatfrissítés:** a `.github/workflows/update.yml` **hétfőnként 15:23 és 20:23 UTC-kor** fut (a hétvégi tábla hétfő kora délután kerül fel),
+  letölti az új fájlokat, és commitolja a `data/` és `site/data/` változásait. A commit indítja az élesítést.
+  Kézzel is indítható (*Actions → MME heti frissítés → Run workflow*).
+- A workflow-nak írási jog kell: *Settings → Actions → General → Workflow permissions:* **Read and write permissions**.
 
 ## Helyi futtatás
 
