@@ -9,7 +9,7 @@ hetente letölti, feldolgozza, vizualizálja és szövegesen értelmezi.
 |---|---|
 | **Áttekintés** | Heti / hétvégi KPI-k (bevétel, látogató, jegyár, év eleje óta), automatikus szöveges értelmezés (éllovas, új bemutatók, megtartás, koncentráció, mérföldkövek), top 10 grafikon, teljes toplista |
 | **Piac** | Időszakonkénti összbevétel évenként egymásra vetítve, halmozott év/év összevetés, éves összesítő tábla |
-| **Filmek** | Kereső, film életciklusa (heti bevétel, esés, multiplikátor, nyitás helyezése), legfeljebb 4 film életciklusának összevetése |
+| **Filmek** | „Egy film” (plakát, kulcsmutatók, heti bevétel/nézőszám grafikon) és „Összehasonlítás” (legfeljebb 8 film: táblázat a legjobb értékek kiemelésével + halmozott / heti / nyitás %-ában grafikon, időtáv-választóval) |
 | **Forgalmazók** | Piaci részesedés (időszak / idei év / elmúlt 52 hét), változás tavalyhoz képest százalékpontban, havi részesedés-trend |
 | **Bemutatók** | Közelgő bemutatók hetente (a legfrissebb `Megjelenes-*.xls` alapján) |
 | **Rekordok** | Minden idők toplistája (`AllTimeTop-*.xls`), legerősebb nyitások, legerősebb hetek |
@@ -35,13 +35,17 @@ filmforgalmazok.hu  ──(WP REST API: /wp-json/wp/v2/media)──►  scripts/
 - **Filmazonosítás**: normalizált eredeti cím + bemutató dátuma (±120 nap tűréssel).
 - **Forgalmazónevek**: a `DIST_ALIASES` tábla egységesíti (pl. `UIP Duna` → `UIP`).
 
+## Időszak-választó
+
+Az Áttekintés, a Forgalmazók és a Rekordok oldalon egy konkrét hét/hétvége, gyorstartomány (idei év, 4/13/52 hét), teljes év vagy **egyéni dátumtartomány** választható (a kezdőnapjuk alapján beleeső hetek/hétvégék). Tartományoknál a film- és forgalmazói adatok összegződnek, az összevetés az előző azonos hosszú időszakhoz és a tavalyi azonos időszakhoz történik. A Rekordokon az időszak a nyitások, a legerősebb hetek és (bemutatási dátum szerint) a minden idők lista szűrésére szolgál.
+
 ## Élesítés és ütemezés
 
 - **Élő cím:** https://mme.domapp.link (a domapp.link indítólapon is szerepel).
 - **Hosting:** Cloudflare Pages „mme” projekt, GitHub-integráció, production ág: `main`, build parancs nincs, kimeneti mappa: `site`.
   Minden `main`-re érkező commit 1–2 percen belül élesedik.
 - **Adatfrissítés:** a `.github/workflows/update.yml` **hétfőn és csütörtökön 14:07 és 20:07 UTC-kor** fut (a hétvégi tábla hétfőn, a heti csütörtökön kerül fel;
-  a 14:07-es futás a szokásos feltöltési idő + 30 perc, a 20:07-es a késve érkező fájlokat fogja meg), letölti az új fájlokat, és commitolja a `data/` és `site/data/` változásait. A commit indítja az élesítést.
+  a 14:07-es futás a szokásos feltöltési idő + 30 perc, a 20:07-es a késve érkező fájlokat fogja meg), letölti az új fájlokat, és commitolja a `data/` és `site/data/` változásait. A workflow explicit a `main` ágat checkoutolja és oda commitol, mert az ütemező az alapértelmezett ág workflow-fájlját futtatja, az élesítést viszont a Cloudflare a `main`-ből végzi. A commit indítja az élesítést.
   Kézzel is indítható (*Actions → MME heti frissítés → Run workflow*).
 - A workflow-nak írási jog kell: *Settings → Actions → General → Workflow permissions:* **Read and write permissions**.
 

@@ -34,10 +34,15 @@
     <label class="ctl per">Időszak
       <select id="periodSel"></select>
     </label>
+    <div class="custom-range" id="customRange" hidden>
+      <label class="ctl">Ettől <input type="date" id="cFrom" aria-label="Időszak kezdőnapja"></label>
+      <label class="ctl">Eddig <input type="date" id="cTo" aria-label="Időszak záró napja"></label>
+    </div>
     <label class="ctl dist">Forgalmazó
       <select id="distSel"><option value="">Minden forgalmazó</option></select>
     </label>
     <span class="fresh" id="fresh"></span>
+    <span class="scope-note" id="scopeNote"></span>
   </div>
 
   <div id="loading" class="loading">Adatok betöltése…</div>
@@ -94,34 +99,59 @@
 
   <!-- FILMEK -->
   <section id="v-filmek" class="view" hidden>
-    <article class="card">
-      <label class="search">Film keresése
-        <input id="filmSearch" list="filmList" placeholder="Kezdd el gépelni a magyar vagy eredeti címet…" autocomplete="off">
+    <div class="film-bar">
+      <div class="seg" id="filmView" role="group" aria-label="Nézet">
+        <button data-v="one" class="on">Egy film</button>
+        <button data-v="cmp">Összehasonlítás <span class="count" id="cmpBadge" hidden>0</span></button>
+      </div>
+      <div class="finder">
+        <input id="filmSearch" list="filmList" placeholder="Film keresése címre…" autocomplete="off" aria-label="Film keresése">
         <datalist id="filmList"></datalist>
-      </label>
-      <div class="film-tools">
-        <span class="note">Mutató a grafikonokon:</span>
+      </div>
+      <div class="metric"><span class="note">Mutató:</span>
         <div class="seg small" id="filmMetric"><button data-m="rev" class="on">Bevétel</button><button data-m="adm">Nézőszám</button></div>
       </div>
-    </article>
-    <div id="filmDetail"></div>
-    <article class="card">
-      <h2 id="cmpTitle">Életciklus-összevetés</h2>
-      <p class="note">Legfeljebb 8 film. Minden megnyitott film (keresőből, toplistából, rekordokból) bekerül; a 9. a legrégebben hozzáadottat váltja. Egy címkére kattintva eltávolítható.</p>
-      <div class="chips" id="cmpChips"></div>
-      <div class="chart h360"><canvas id="cCmp"></canvas></div>
-    </article>
+    </div>
+
+    <div id="filmOne"><div id="filmDetail"></div></div>
+
+    <div id="filmCmp" hidden>
+      <article class="card">
+        <div class="card-head">
+          <h2>Mit hasonlítsunk össze?</h2>
+          <span class="note" id="cmpHint"></span>
+        </div>
+        <div class="cmp-actions">
+          <button class="btn" id="cmpTop">Az aktuális top 5</button>
+          <button class="btn" id="cmpOpen">Az 5 legerősebb nyitás</button>
+          <button class="btn ghost" id="cmpClear">Lista törlése</button>
+        </div>
+        <p class="note" id="cmpEmpty" hidden>Még nincs kiválasztott film. Keress rá egy címre a keresőben, vagy használd a gyorsgombokat.</p>
+        <div id="cmpBody">
+          <div class="table-wrap"><table class="tbl cmp sticky1" id="cmpTable"></table></div>
+          <p class="note legend-note">A zöld cellák az oszlop legjobb értékét jelölik. A multiplikátor az összbevétel és a nyitó hét bevételének hányadosa, a 2. hét változása a nyitás utáni esést mutatja.</p>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2 id="cmpTitle">Halmozott bevétel</h2></div>
+        <div class="cmp-ctl">
+          <div class="cc"><span class="note">Mit mutasson?</span>
+            <div class="seg small" id="cmpMode" role="group" aria-label="Grafikon típusa">
+              <button data-c="cum" class="on">Halmozott</button><button data-c="week">Heti</button><button data-c="idx">Nyitás %-ában</button>
+            </div></div>
+          <div class="cc"><span class="note">Mennyi időt?</span>
+            <div class="seg small" id="cmpSpan" role="group" aria-label="Időtáv">
+              <button data-s="8">Első 8 hét</button><button data-s="16">Első 16 hét</button><button data-s="all" class="on">Mind</button>
+            </div></div>
+        </div>
+        <p class="how" id="cmpHow"></p>
+        <div class="chart h260"><canvas id="cCmp"></canvas></div>
+      </article>
+    </div>
   </section>
 
   <!-- FORGALMAZÓK -->
   <section id="v-forgalmazok" class="view" hidden>
-    <div class="controls inner">
-      <label class="ctl">Tartomány
-        <select id="distRange">
-          <option value="ytd" selected>Idei év eddig</option>
-        </select>
-      </label>
-    </div>
     <div class="grid2">
       <article class="card">
         <h2 id="distShareTitle">Piaci részesedés</h2>
@@ -160,7 +190,7 @@
   <section id="v-rekordok" class="view" hidden>
     <div class="grid2">
       <article class="card">
-        <h2>Minden idők legnagyobb bevételei</h2>
+        <h2 id="allTitle">Minden idők legnagyobb bevételei</h2>
         <div class="table-wrap only-desktop"><table class="tbl" id="allTime"></table></div>
         <ul class="mlist only-mobile" id="allTimeM"></ul>
         <p class="note" id="allTimeNote"></p>
@@ -185,12 +215,17 @@
       <h2>Hogyan olvasd az adatokat?</h2>
       <h3>Forrás és frissítés</h3>
       <p>Az adatok a <a href="https://filmforgalmazok.hu/" rel="noopener">Filmforgalmazók Egyesülete</a> által közzétett Excel-táblákból származnak. Az MME hétfőn és csütörtökön délután automatikusan letölti az új táblákat. A <b>heti</b> toplista csütörtöktől szerdáig tart, és csütörtökön jelenik meg; a <b>hétvégi</b> csütörtöktől vasárnapig, és hétfőn jelenik meg. Hétfőn így a hétvégi, csütörtökön a heti adat frissül.</p>
+      <h3>Időszak-választó</h3>
+      <p>Az Áttekintés, a Forgalmazók és a Rekordok oldalon az „Időszak” menüből egy konkrét hetet vagy hétvégét, egy gyorstartományt (idei év eddig, elmúlt 4, 13 vagy 52 hét), egy teljes évet vagy <b>egyéni időszakot</b> választhatsz. Egyéni időszaknál két dátumot adhatsz meg; az időszakba azok a hetek (hétvégék) tartoznak, amelyek kezdőnapja a két nap közé esik. A tartományos nézetek a filmek bevételét és nézőszámát összegzik, és a megelőző azonos hosszú, valamint a tavalyi azonos időszakkal vetik össze. A Rekordokon a lista az időszakra szűkül (a minden idők lista a bemutató dátuma szerint).</p>
+      <h3>Filmek</h3>
+      <p>Az „Egy film” nézet egyetlen film útját mutatja a bemutató óta; az „Összehasonlítás” nézetben legfeljebb 8 filmet vethetsz össze egy táblázatban és egy grafikonon. A grafikon háromféle lehet: <b>halmozott</b> (ki hozott összesen többet), <b>heti</b> (milyen volt a nyitás és a lejtés) és <b>nyitás %-ában</b> (melyik film tartotta meg jobban a közönségét, a méretétől függetlenül). A „Mutató” kapcsolóval a bevétel és a nézőszám között válthatsz.</p>
       <h3>Mutatók</h3>
       <ul>
         <li><b>Bevétel</b>: bruttó jegybevétel forintban, a forgalmazók jelentése alapján.</li>
         <li><b>Átlagos jegyár</b> = bevétel / látogatószám. Ha kiugróan alacsony, gyakori oka a kedvezményes vagy iskolai vetítés.</li>
         <li><b>Változás</b>: a film bevételének változása az előző azonos típusú időszakhoz képest. Egy széles bemutatású filmnél a második héten −40…−60% a szokásos. Ennél kisebb esés erős szájhagyományra utal, nagyobb esés gyengére.</li>
         <li><b>Multiplikátor</b> = teljes bevétel / nyitó heti bevétel. Megmutatja, mennyire „hosszú életű” egy film: a családi és a magyar filmek jellemzően magasabb értéket érnek el, a rajongói nyitású franchise-filmek alacsonyabbat.</li>
+        <li><b>Nyitó hét</b>: a film első, valódi (1.) hete. Az előzetes vetítéseket (a forrásban 0. hét) nem számoljuk nyitásnak.</li>
         <li><b>Mozi / vászon (screens)</b>: a forrás nem minden filmhez közli, ezért üres is lehet.</li>
         <li><b>Részesedés</b>: a forgalmazó filmjeinek bevétele az adott tartomány összbevételéből.</li>
       </ul>
