@@ -1,0 +1,8 @@
+# Cloudflare Pages fejlécek. A HTML/JS/CSS/adat minden betöltéskor ellenőrzésre kerül (ETag, 304-gyel olcsó),
+# így egy frissítés után a böngésző nem keverheti az új HTML-t a régi JavaScripttel.
+/*
+  Cache-Control: no-cache
+
+# A helyi Chart.js verziója nem változik: hosszabb gyorsítótár
+/vendor/*
+  Cache-Control: public, max-age=86400

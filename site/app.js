@@ -1,6 +1,17 @@
 /* MME – Magyar mozieredmények. Statikus frontend, adat: data/*.json */
 "use strict";
 
+/** ha bármi elromlik, az oldal kiírja az okát, és nem marad csendben üres */
+function showFatal(msg) {
+  const el = document.getElementById("error"), ld = document.getElementById("loading");
+  if (ld) ld.hidden = true;
+  if (!el) return;
+  el.hidden = false;
+  el.textContent = `Hiba történt az oldal megjelenítésekor: ${msg}. Töltsd újra az oldalt (húzd le a képernyőt); ha marad a hiba, próbáld privát lapon.`;
+}
+window.addEventListener("error", e => showFatal(e.message || "ismeretlen hiba"));
+window.addEventListener("unhandledrejection", e => showFatal((e.reason && e.reason.message) || String(e.reason)));
+
 const S = {
   mode: "weekly",          // weekly | weekend
   period: null,            // index a periódusokban
@@ -1098,8 +1109,9 @@ function render() {
   document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === t));
   document.querySelector(".top .mode").classList.toggle("off", t === "bemutatok" || t === "utmutato");
   const act = document.querySelector(`#tabs a[data-tab="${t}"]`);
-  if (act && isM()) act.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" });
-  tabFades();
+  // a fülsor görgetése csak kényelmi funkció: ha egy böngésző nem támogatja, az oldal attól még ki kell rajzolódjon
+  try { if (act && isM()) act.scrollIntoView({ block: "nearest", inline: "center" }); } catch (e) { /* nem kritikus */ }
+  try { tabFades(); } catch (e) { /* nem kritikus */ }
   renderControls();
   if (t === "attekintes") renderOverview();
   else if (t === "piac") renderMarket();
@@ -1215,8 +1227,10 @@ async function init() {
   const extra = (S.releases?.items || []).map(x => x.dist).filter(d => !dl.includes(d));
   $("distSel").innerHTML = '<option value="">Minden forgalmazó</option>' +
     [...dl, ...new Set(extra)].map(d => `<option>${esc(d)}</option>`).join("");
-  buildFilmSearch();
-  bind();
-  route();
+  try {
+    buildFilmSearch();
+    bind();
+    route();
+  } catch (e) { showFatal(e.message); }
 }
 init();
