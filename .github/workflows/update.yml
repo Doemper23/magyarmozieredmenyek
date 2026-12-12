@@ -25,7 +25,11 @@ jobs:
   update:
     runs-on: ubuntu-latest
     steps:
+      # Az ütemező mindig a repó alapértelmezett ágán lévő workflow-fájlt futtatja, de az élesítést a Cloudflare
+      # a main ágból végzi, ezért a bot mindig a main-t checkoutolja és oda commitol, bármi is az alapértelmezett ág.
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - uses: actions/setup-python@v5
         with:
