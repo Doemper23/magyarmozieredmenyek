@@ -12,6 +12,16 @@ function showFatal(msg) {
 window.addEventListener("error", e => showFatal(e.message || "ismeretlen hiba"));
 window.addEventListener("unhandledrejection", e => showFatal((e.reason && e.reason.message) || String(e.reason)));
 
+/** beágyazott mód (az Etelka „Box Office” menüpontja): ?embed=1&theme=light|dark */
+(function applyEmbedParams() {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get("embed")) document.documentElement.classList.add("embed");
+    const t = q.get("theme");
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  } catch (e) { /* nem kritikus */ }
+})();
+
 const S = {
   mode: "weekly",          // weekly | weekend
   period: null,            // index a periódusokban
@@ -1372,7 +1382,7 @@ async function switchMarket(key) {
   S.mk[S.market].film = S.film;
   activateMarket(key);
   try { localStorage.setItem("mme.market", key); } catch (e) { /* nem kritikus */ }
-  try { history.replaceState(null, "", `?m=${key}${location.hash}`); } catch (e) { /* nem kritikus */ }
+  try { const q = new URLSearchParams(location.search); q.set("m", key); history.replaceState(null, "", `?${q}${location.hash}`); } catch (e) { /* nem kritikus */ }
   afterMarketChange();
   route();
 }

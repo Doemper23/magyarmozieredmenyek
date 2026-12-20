@@ -1,7 +1,9 @@
 # Cloudflare Pages fejlécek. A HTML/JS/CSS/adat minden betöltéskor ellenőrzésre kerül (ETag, 304-gyel olcsó),
 # így egy frissítés után a böngésző nem keverheti az új HTML-t a régi JavaScripttel.
+# Beágyazás: csak az Etelka (Box Office menüpont) ágyazhatja be az oldalt, mások nem.
 /*
   Cache-Control: no-cache
+  Content-Security-Policy: frame-ancestors 'self' https://etelka.domapp.link https://etelka.pages.dev https://*.etelka.pages.dev
 
 # A helyi Chart.js verziója nem változik: hosszabb gyorsítótár
 /vendor/*

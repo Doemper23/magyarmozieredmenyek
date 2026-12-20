@@ -373,3 +373,13 @@ body[data-tab="osszehasonlitas"] .scope-note { display: none; }
 
 /* a hidden attribútum mindig rejtsen (a .seg, .metric stb. display szabályai ne írják felül) */
 [hidden] { display: none !important; }
+
+/* ================================================================ beágyazott mód (Etelka › Box Office) */
+html.embed .brand { display: none; }
+html.embed .top-inner { min-height: 44px; }
+html.embed .tabs a { padding-top: 12px; padding-bottom: 12px; }
+html.embed .controls { margin-top: 12px; }
+html.embed .foot { padding-top: 0; padding-bottom: 12px; }
+@media (max-width: 640px) {
+  html.embed .top-inner { padding-top: 6px; }
+}
