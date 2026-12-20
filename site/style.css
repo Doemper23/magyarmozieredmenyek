@@ -348,3 +348,28 @@ body[data-tab="piac"] .scope-note, body[data-tab="filmek"] .scope-note { display
   .cmp-ctl { gap: 8px; } .cmp-ctl .cc { flex: 1 1 100%; flex-direction: column; align-items: stretch; gap: 3px; }
   .cmp-ctl .seg.small { display: flex; } .cmp-ctl .seg.small button { flex: 1; padding: 5px 4px; font-size: 12.5px; white-space: nowrap; }
 }
+
+/* ================================================================ piacválasztó, összehasonlítás */
+.seg.market { flex: none; }
+.seg.market button { font-weight: 600; padding: 5px 16px; }
+.seg.market[hidden] { display: none; }
+body[data-adm="0"] .adm { display: none !important; }
+body[data-tab="osszehasonlitas"] .ctl.per, body[data-tab="osszehasonlitas"] .custom-range,
+body[data-tab="osszehasonlitas"] .scope-note { display: none; }
+.h280 { height: 280px; }
+.cmp-pick { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 10px; }
+.cmp-pick .finder { flex: 1 1 280px; min-width: 0; }
+.cmp-pick .finder input { width: 100%; font-size: 15px; padding: 8px 12px; }
+.cmp-pick .cmp-actions { margin: 0; }
+.cmp-chips { margin: 6px 0 0; }
+.tbl td.bar { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 24%, transparent) var(--w), transparent var(--w)); }
+.tbl td.best-v { font-weight: 700; }
+@media (max-width: 640px) {
+  .seg.market { grid-column: 1 / -1; display: flex; order: 0; }
+  .seg.market button { flex: 1; padding: 7px 6px; }
+  .h280 { height: 250px; }
+  .cmp-pick .cmp-actions .btn { flex: 1 1 calc(50% - 8px); }
+}
+
+/* a hidden attribútum mindig rejtsen (a .seg, .metric stb. display szabályai ne írják felül) */
+[hidden] { display: none !important; }
