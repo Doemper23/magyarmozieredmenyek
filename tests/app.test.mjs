@@ -45,3 +45,10 @@ test("minden idők: friss összeg, hiányzó film, más cím és újravetítés 
     f("Kalandor", "2017-11-23", 464), f("Új film", "2026-12-03", 800), f("Kicsi", "2026-12-03", 10), f("A film 2.", "2036-11-12", 600)];
   assert.deepEqual(mergeAlltime(list, own).map(x => [x.hu, x.rev]), [["AVATÁR", 901], ["Új film", 800], ["A FILM 2.", 700], ["A film 2.", 600], ["A KALANDOR", 464]]);
 });
+test("névelő: a / az a kiejtés szerint", () => {
+  const art = new Function(`${cut("const art =", "const $ =")}\nreturn art;`)();
+  const az = ["Avatár", "<b>Őrület</b>", "&quot;Ez az&quot;", "5. rész", "1", "1000", "500 millió", "F1: A film", "MTV", "UIP", "X-Men"];
+  const a = ["Dűne", "Mirai", "FORUM", "10", "100 millió", "28 évvel később", "<b>Kút</b>", "Freeman"];
+  for (const t of az) assert.equal(art(t), "az " + t);
+  for (const t of a) assert.equal(art(t), "a " + t);
+});

@@ -293,6 +293,30 @@ def norm_dist(d: str) -> str:
     return DIST_ALIASES.get(key, raw)
 
 
+# A forrás átírta a címet vagy a bemutató évét. Az összesített bevétel, a cím és a forgalmazó alapján
+# hétről hétre ellenőrizve ugyanaz a film: hibás kulcs → megmaradó kulcs.
+SAME_FILM = {
+    "akut|2016-09-22": "kut|2016-09-22",
+    "valerian|2017-07-20": "valerianandthecityofathousandplanets|2017-07-20",
+    "chihiroszellemorszagban|2025-02-13": "spiritedaway|2025-02-13",
+    "tadeojones2elsecretodelreymidas|2017-01-04": "tadeojones2elsecretodelreymidas|2018-01-04",
+    "mirainomirai|2018-08-16": "mirainomirai|2018-12-27",
+    "andrasidan|2021-05-20": "theotherside|2021-07-08",
+    "mynameisthomas|2018-09-20": "mynameisthomasilmionomeethomas|2018-10-04",
+}
+
+
+def fix_title(t: str) -> str:
+    """A számcímek az Excelből törtként jönnek: 1917.0 → 1917."""
+    return re.sub(r"^(\d+)\.0$", r"\1", t)
+
+
+def split_from(t: str) -> tuple[str, str | None]:
+    """Az eltérő kezdőnap a címbe írva érkezik: „Jumanji 12.23-tól” → cím + címke."""
+    m = re.match(r"(.+?)\s+(\d{1,2}\.\d{1,2}\.?-t[óő]l)$", t or "")
+    return (m[1], m[2]) if m else (t, None)
+
+
 def norm_title(t: str) -> str:
     t = ascii_fold(t or "").lower()
     t = re.sub(r"\(\d+e?\)|\(art\)", "", t)
@@ -370,9 +394,10 @@ def build_site(posters: bool = False):
                 film_keys_by_title[nt].append(k)
                 return k
         k = f"{nt}|{rel}"
+        k = SAME_FILM.get(k, k)
         film_keys_by_title[nt].append(k)
         hu_index[nh].append(k)
-        films[k] = {"orig": row["orig"], "hu": row["hu"], "release": rel, "dists": Counter()}
+        films.setdefault(k, {"orig": row["orig"], "hu": row["hu"], "release": k.split("|")[1], "dists": Counter()})
         return k
 
     out_modes = {}
@@ -385,8 +410,8 @@ def build_site(posters: bool = False):
                 k = film_id(r)
                 fm = films[k]
                 fm["dists"][norm_dist(r["dist"])] += 1
-                fm["hu"] = r["hu"] or fm["hu"]  # a legújabb magyar és eredeti cím
-                fm["orig"] = r["orig"] or fm["orig"]
+                fm["hu"] = fix_title(r["hu"] or fm["hu"])  # a legújabb magyar és eredeti cím
+                fm["orig"] = fix_title(r["orig"] or fm["orig"])
                 rows.append([pi, k, r["rank"], r["screens"], r["week"], r["rev"], r["adm"],
                              r["prev"], r["cum_rev"], r["cum_adm"]])
         out_modes[label] = (periods, rows)
@@ -426,11 +451,19 @@ def build_site(posters: bool = False):
             d = json.loads(src.read_text("utf-8"))
             for it in d["items"]:
                 it["dist"] = norm_dist(it["dist"])
+                if name == "releases":
+                    it["orig"], day = split_from(it["orig"])
+                    it["tags"] += [day] if day else []
             (SITE_DATA / f"{name}.json").write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")), "utf-8")
 
+    periods, rows = out_modes["weekly"]
+    top = next((r for r in rows if r[0] == len(periods) - 1 and r[2] == 1), None)
     meta = {"generated": generated, "source": BASE,
             "weekly_last": out_modes["weekly"][0][-1] if out_modes["weekly"][0] else None,
             "weekend_last": out_modes["weekend"][0][-1] if out_modes["weekend"][0] else None,
+            # az Etelka főoldala ezt olvassa
+            "weekly_top": {"title": films[top[1]]["hu"], "viewers": compact(top[6]),
+                           "start": periods[-1][0], "end": periods[-1][1]} if top else None,
             "films": len(film_list)}
     (SITE_DATA / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), "utf-8")
     print(f"Build kész: {len(film_list)} film, {len(out_modes['weekly'][0])} hét, "
