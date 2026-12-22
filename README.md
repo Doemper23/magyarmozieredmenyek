@@ -35,6 +35,10 @@ filmforgalmazok.hu  ──(WP REST API: /wp-json/wp/v2/media)──►  scripts/
 - **Filmazonosítás**: normalizált eredeti cím + bemutató dátuma (±120 nap tűréssel).
 - **Forgalmazónevek**: a `DIST_ALIASES` tábla egységesíti (pl. `UIP Duna` → `UIP`).
 
+- **Adattisztítás**: azonos zárónapú, elírt nevű időszakból egy marad (`update.py`). Az elírt „összesen” értékeket, a beragadt
+  1. heteket és az újravetítéseknél továbbvitt korábbi bevételt a frontend rendezi (`prepareMode` a `site/app.js`-ben).
+  Tesztek: `node --test tests/app.test.mjs` és `python -m unittest discover tests`.
+
 ## Időszak-választó
 
 Az Áttekintés, a Forgalmazók és a Rekordok oldalon egy konkrét hét/hétvége, gyorstartomány (idei év, 4/13/52 hét), teljes év vagy **egyéni dátumtartomány** választható (a kezdőnapjuk alapján beleeső hetek/hétvégék). Tartományoknál a film- és forgalmazói adatok összegződnek, az összevetés az előző azonos hosszú időszakhoz és a tavalyi azonos időszakhoz történik. A Rekordokon az időszak a nyitások, a legerősebb hetek és (bemutatási dátum szerint) a minden idők lista szűrésére szolgál.

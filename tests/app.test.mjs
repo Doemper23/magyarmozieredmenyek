@@ -1,0 +1,39 @@
+// node --test tests/app.test.mjs   – az adattisztítás (site/app.js: prepareMode) kitalált sorokkal
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const src = readFileSync(new URL("../site/app.js", import.meta.url), "utf8");
+const cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
+const prepareMode = new Function(`${src.match(/const daysBetween = .*/)[0]}\n${cut("/** A forrás néha hetekig", "/** Az egy évvel korábbi")}\nreturn prepareMode;`)();
+
+const M = 1e6, start = Date.parse("2026-04-02");
+const iso = d => new Date(start + d * 864e5).toISOString().slice(0, 10);
+/** rows: [hét, bevétel, összesen] egymást követő hetekre */
+const film = rows => prepareMode({
+  periods: rows.map((_, i) => [iso(i * 7), iso(i * 7 + 6)]),
+  rows: rows.map(([w, rev, cum], i) => [i, 0, 1, 10, w, rev * M, rev, null, cum == null ? null : cum * M, cum]),
+}).byFilm.get(0);
+const weeks = l => l.map(r => r.week), news = l => l.map(r => r.isNew), cums = l => l.map(r => Math.round(r.cumRev / M));
+
+test("beragadt 1. hét: csak a nyitás új, a hetek továbbszámolódnak", () => {
+  const l = film([[0, 5, 5], [1, 100, 105], [1, 60, 165], [1, 40, 205], [5, 20, 225]]);
+  assert.deepEqual(weeks(l), [0, 1, 2, 3, 5]);
+  assert.deepEqual(news(l), [false, true, false, false, false]);
+  assert.equal(l[2].chg.toFixed(2), "-0.40");
+});
+test("a nyitás az az 1. hét, amelyikhez a későbbi hétszám igazodik", () => {
+  assert.deepEqual(weeks(film([[1, 2, 2], [1, 9, 11], [2, 5, 16]])), [0, 1, 2]);
+  assert.deepEqual(news(film([[null, 4, 4], [1, 60, 64], [2, 40, 104]])), [false, true, false]);
+});
+test("elírt összeg: a kiugró és a visszaeső érték is javul, a jó marad", () => {
+  assert.deepEqual(cums(film([[1, 181, 181], [2, 137, 3176], [3, 163, 480]])), [181, 318, 480]);
+  assert.deepEqual(cums(film([[1, 229, 229], [2, 105, 33], [3, 55, 389]])), [229, 334, 389]);
+  assert.deepEqual(cums(film([[1, 10, 10], [3, 5, 25], [4, 1, 26]])), [10, 25, 26]);
+});
+test("újravetítés: a korábbi összeg külön kerül, közben elírt sorral is", () => {
+  const l = film([[1, 33, 1809], [2, 23, 56], [3, 15, 1847]]);
+  assert.deepEqual(cums(l), [1809, 1832, 1847]);
+  assert.equal(l[2].baseRev, 1776 * M);
+  assert.equal(film([[1, 33, 40], [2, 20, 60]])[1].baseRev, 0);
+});

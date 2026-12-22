@@ -340,6 +340,11 @@ def fetch_posters(films: dict[str, dict], order: list[str]) -> dict:
     return cache
 
 
+def drop_same_end(tables: list[dict]) -> list[dict]:
+    """Elírt fájlnév miatt ugyanaz az időszak két kezdőnappal is bekerülhet: azonos zárónapból a későbbi kezdőnapú marad."""
+    return sorted({t["end"]: t for t in sorted(tables, key=lambda t: t["start"])}.values(), key=lambda t: t["start"])
+
+
 def build_site(posters: bool = False):
     SITE_DATA.mkdir(parents=True, exist_ok=True)
     films: dict[str, dict] = {}
@@ -372,10 +377,9 @@ def build_site(posters: bool = False):
 
     out_modes = {}
     for kind, label in (("heti", "weekly"), ("hetvegi", "weekend")):
-        files = sorted((PARSED / kind).glob("*.json"))
+        tables = drop_same_end([json.loads(f.read_text("utf-8")) for f in (PARSED / kind).glob("*.json")])
         periods, rows = [], []
-        for pi, f in enumerate(files):
-            d = json.loads(f.read_text("utf-8"))
+        for pi, d in enumerate(tables):
             periods.append([d["start"], d["end"]])
             for r in d["rows"]:
                 k = film_id(r)
