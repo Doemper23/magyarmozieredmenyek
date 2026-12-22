@@ -9,6 +9,7 @@ const prepareMode = new Function(`${src.match(/const daysBetween = .*/)[0]}\n${c
 
 const M = 1e6, start = Date.parse("2026-04-02");
 const iso = d => new Date(start + d * 864e5).toISOString().slice(0, 10);
+const mergeAlltime = new Function(`${src.match(/const fold = .*/)[0]}\n${cut("/** A minden idők forráslista", "/** minden idők lista az MME")}\nreturn mergeAlltime;`)();
 /** rows: [hét, bevétel, összesen] egymást követő hetekre */
 const film = rows => prepareMode({
   periods: rows.map((_, i) => [iso(i * 7), iso(i * 7 + 6)]),
@@ -36,4 +37,11 @@ test("újravetítés: a korábbi összeg külön kerül, közben elírt sorral i
   assert.deepEqual(cums(l), [1809, 1832, 1847]);
   assert.equal(l[2].baseRev, 1776 * M);
   assert.equal(film([[1, 33, 40], [2, 20, 60]])[1].baseRev, 0);
+});
+test("minden idők: friss összeg, hiányzó film, más cím és újravetítés duplikáció nélkül", () => {
+  const f = (hu, release, rev, rerun = false) => ({ hu, orig: hu, dist: "X", release, rev, adm: rev, rerun });
+  const list = [f("AVATÁR", "2009-12-17", 900), f("A FILM 2.", "2026-11-12", 500), f("A KALANDOR", "2017-11-23", 464)];
+  const own = [f("Avatár", "2022-09-22", 901, true), f("Avatár: 25. évforduló", "2024-09-22", 890, true), f("A film 2.", "2026-11-12", 700),
+    f("Kalandor", "2017-11-23", 464), f("Új film", "2026-12-03", 800), f("Kicsi", "2026-12-03", 10), f("A film 2.", "2036-11-12", 600)];
+  assert.deepEqual(mergeAlltime(list, own).map(x => [x.hu, x.rev]), [["AVATÁR", 901], ["Új film", 800], ["A FILM 2.", 700], ["A film 2.", 600], ["A KALANDOR", 464]]);
 });

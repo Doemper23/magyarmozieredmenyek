@@ -265,7 +265,7 @@ def parse_alltime(content: bytes, filename: str) -> list[dict]:
 # --------------------------------------------------------------------------- normalisation
 DIST_ALIASES = {
     # kulcs: ékezet nélküli, kisbetűs, cégforma nélküli név
-    "uip duna": "UIP", "uip-duna": "UIP", "uip": "UIP",
+    "uip duna": "UIP", "uip duna film": "UIP", "uip-duna": "UIP", "uip": "UIP",
     "forum": "Forum", "forum hungary": "Forum",
     "intercom": "InterCom",
     "mozinet": "MoziNet",
@@ -424,9 +424,8 @@ def build_site(posters: bool = False):
         src = PARSED / f"{name}.json"
         if src.exists():
             d = json.loads(src.read_text("utf-8"))
-            if name == "releases":
-                for it in d["items"]:
-                    it["dist"] = norm_dist(it["dist"])
+            for it in d["items"]:
+                it["dist"] = norm_dist(it["dist"])
             (SITE_DATA / f"{name}.json").write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")), "utf-8")
 
     meta = {"generated": generated, "source": BASE,

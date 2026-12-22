@@ -6,7 +6,7 @@
 <title>MME – Magyar mozieredmények</title>
 <meta name="description" content="A Filmforgalmazók Egyesülete heti és hétvégi toplistáinak vizualizációja és értelmezése, hetente frissítve.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23257de0'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3EMME%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=20261212">
+<link rel="stylesheet" href="style.css?v=20261222">
 <script src="vendor/chart.umd.min.js"></script>
 </head>
 <body>
@@ -58,10 +58,9 @@
         <h2>Mit mutat ez az időszak?</h2>
         <ul id="insights"></ul>
       </article>
-      <article class="card">
+      <article class="card only-desktop">
         <h2>Top 10 bevétel szerint</h2>
-        <div class="chart h320 only-desktop"><canvas id="cTop10"></canvas></div>
-        <ol class="hbar only-mobile" id="top10M"></ol>
+        <div class="chart h320"><canvas id="cTop10"></canvas></div>
       </article>
     </div>
     <article class="card">
@@ -175,20 +174,18 @@
 
   <!-- FORGALMAZÓK -->
   <section id="v-forgalmazok" class="view" hidden>
-    <div class="grid2">
-      <article class="card">
-        <h2 id="distShareTitle">Piaci részesedés</h2>
-        <div class="chart h360"><canvas id="cDist"></canvas></div>
-      </article>
-      <article class="card">
-        <h2>Forgalmazói tábla</h2>
-        <div class="table-wrap"><table class="tbl sticky1" id="distTable"></table></div>
-      </article>
-    </div>
+    <article class="card">
+      <h2 id="distShareTitle">Piaci részesedés</h2>
+      <div class="chart h320"><canvas id="cDist"></canvas></div>
+    </article>
+    <article class="card">
+      <h2>Forgalmazói tábla</h2>
+      <div class="table-wrap"><table class="tbl sticky1" id="distTable"></table></div>
+    </article>
     <article class="card">
       <h2>Részesedés évenként (bevétel)</h2>
       <div class="table-wrap"><table class="tbl matrix sticky1" id="distYears"></table></div>
-      <p class="note">Az elmúlt 3 év 10 legnagyobb forgalmazója (és a szűrt forgalmazó). Minél sötétebb a cella, annál nagyobb a részesedés. Egy adott év részletes listájához válaszd az évet a „Tartomány” menüben.</p>
+      <p class="note">Az elmúlt 3 év 10 legnagyobb forgalmazója (és a szűrt forgalmazó). Minél sötétebb a cella, annál nagyobb a részesedés. Egy adott év részletes listájához válaszd az évet a „Időszak” menüben.</p>
     </article>
     <article class="card">
       <h2>Részesedés alakulása havonta (bevétel, 100%)</h2>
@@ -269,6 +266,6 @@
   <span id="srcInfo"></span> Az MME független, nem hivatalos feldolgozás. <span id="genInfo"></span>
 </footer>
 
-<script src="app.js?v=20261222"></script>
+<script src="app.js?v=20261222b"></script>
 </body>
 </html>

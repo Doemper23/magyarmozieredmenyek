@@ -492,9 +492,6 @@ function drawTop10(top, Tm, agg) {
       onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; },
     },
   });
-  const mx = top.length ? top[0].rev : 1;
-  $("top10M").innerHTML = top.map(r => `<li class="click" data-f="${r.f}"><div class="hb-top"><span class="hb-t">${esc(filmName(r.f))}</span><span class="hb-v">${fmtFt(r.rev)}</span></div>
-    <div class="hb-bar"><span style="width:${Math.max(2, r.rev / mx * 100).toFixed(1)}%;background:${S.dist ? distColor(S.dist) : css("--s1")}"></span></div></li>`).join("");
 }
 function distRankIn(rows, d) {
   const m = new Map(); rows.forEach(r => m.set(filmDist(r.f), (m.get(filmDist(r.f)) || 0) + r.rev));
@@ -1120,7 +1117,7 @@ function renderDistYears(M) {
   const cell = v => {
     if (!v) return `<td class="n heat" style="--h:0">–</td>`;
     const h = Math.min(1, v / 0.4);
-    return `<td class="n heat${h > 0.55 ? " dark" : ""}" style="--h:${h.toFixed(3)}">${share(v)}</td>`;
+    return `<td class="n heat" style="--h:${h.toFixed(3)}">${share(v)}</td>`;
   };
   $("distYears").innerHTML = `<thead><tr><th>Forgalmazó</th>${years.map(y => `<th class="n">${y}</th>`).join("")}</tr></thead><tbody>` +
     rowsD.map(d => `<tr class="${d === S.dist ? "sel" : ""}"><td class="t1"><span class="sw" style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${distColor(d)};margin-right:6px"></span>${esc(d)}</td>` +
@@ -1185,7 +1182,7 @@ function renderRecords() {
   const inSet = new Set(sc.idx), isAll = sc.kind === "all";
   const from = M.periods[sc.idx[0]][0], to = M.periods[sc.idx[sc.idx.length - 1]][1];
   const scopeTxt = isAll ? "minden idők" : sc.label;
-  const A = S.alltime || computeAlltime();
+  const A = S.alltime ? { ...S.alltime, items: mergeAlltime(S.alltime.items, ownTotals()) } : computeAlltime();
   if (A && A.items) {
     const okDist = x => !S.dist || fold(x.dist).includes(fold(S.dist).split(" ")[0]);
     const items = A.items.filter(x => okDist(x) && (isAll || (x.release && x.release >= from && x.release <= to))).slice(0, 50);
@@ -1195,7 +1192,7 @@ function renderRecords() {
     $("allTimeM").innerHTML = items.map((x, i) => mrow({
       rank: i + 1, title: esc(titleCase(x.hu)), sub: `${esc(x.dist)} · ${x.release ? x.release.slice(0, 4) : "–"}`,
       val: fmtFt(x.rev), chg: hasAdm() ? `<span class="ms">${fmtInt(x.adm)} néző</span>` : "" })).join("") || `<li class="note">Nincs találat ebben az időszakban.</li>`;
-    $("allTimeNote").textContent = (A.source ? `Forrás: ${decodeURIComponent(A.source.split("/").pop())}. ` : "Az MME által gyűjtött adatokból számolva (a film összesített bevétele az utolsó mért időszakban). ") + `A lista a bemutató dátuma szerint szűrődik; nominális összegek${hasAdm() ? ", a régebbi filmek a látogatószám alapján vethetők össze igazságosabban" : ""}.`;
+    $("allTimeNote").textContent = (A.source ? `Forrás: filmforgalmazok.hu (${fmtDate(A.uploaded.slice(0, 10))}), a 2016 óta mért filmeknél a legfrissebb heti és hétvégi adattal kiegészítve. ` : "Az MME által gyűjtött adatokból számolva (a film összesített bevétele az utolsó mért időszakban). ") + `A lista a bemutató dátuma szerint szűrődik; nominális összegek${hasAdm() ? ", a régebbi filmek a látogatószám alapján vethetők össze igazságosabban" : ""}.`;
   }
   $("openTitle").textContent = isAll ? `Legerősebb nyitó ${N.many}` : `Legerősebb nyitó ${N.many} – ${sc.label}`;
   const op = openings(M).filter(r => inSet.has(r.p) && inDist(r.f)).slice(0, 30);
@@ -1210,6 +1207,26 @@ function renderRecords() {
     best.map(([i, t], k) => `<tr class="click" data-p="${i}"><td class="n">${k + 1}</td><td>${fmtPeriod(M.periods[i])}</td><td class="n">${fmtFt(t.rev)}</td><td class="n adm">${fmtInt(t.adm)}</td><td>${fr(M.byPeriod[i])[0] ? esc(filmName(fr(M.byPeriod[i])[0].f)) : "–"}</td></tr>`).join("") + "</tbody>";
   $("bestPeriodsM").innerHTML = best.map(([i, t], k) => mrow({ rank: k + 1, attrs: `data-p="${i}"`, title: fmtPeriod(M.periods[i]),
     sub: fr(M.byPeriod[i])[0] ? "1.: " + esc(filmName(fr(M.byPeriod[i])[0].f)) : "", val: fmtFt(t.rev), chg: hasAdm() ? `<span class="ms">${fmtInt(t.adm)} néző</span>` : "" })).join("");
+}
+/** filmenként a legnagyobb mért összbevétel a heti és a hétvégi adatból */
+function ownTotals() {
+  return S.films.map((fl, f) => {
+    const last = Object.values(S.M).map(M => (M.byFilm.get(f) || []).at(-1)).filter(Boolean).sort((a, b) => b.cumRev - a.cumRev)[0];
+    return last && { hu: fl[1] || fl[0], orig: fl[0], dist: fl[2] || "", release: fl[3], rev: last.cumRev, adm: last.cumAdm, rerun: !!last.baseRev };
+  }).filter(Boolean);
+}
+/** A minden idők forráslista csak havonta frissül: a saját, nagyobb összeg felülírja, a hiányzó film bekerül. Cím nélküli egyezésnél a bemutató és az összeg azonosít. */
+function mergeAlltime(list, own) {
+  const key = t => fold(t).replace(/[^a-z0-9]/g, ""), items = list.map(x => ({ ...x })), min = Math.min(...list.map(x => x.rev));
+  const near = (a, b) => !a.release || !b.release || Math.abs(Date.parse(a.release) - Date.parse(b.release)) < 120 * 864e5;
+  const same = (a, b) => [a.hu, a.orig].some(x => key(x) && [b.hu, b.orig].some(y => key(x) === key(y)));
+  for (const o of own) {
+    if (o.rev < min) continue;
+    const m = items.find(x => same(x, o) && (o.rerun || near(x, o))) || items.find(x => near(x, o) && Math.abs(x.rev / o.rev - 1) < 0.02);
+    if (m) { if (o.rev > m.rev) { m.rev = o.rev; m.adm = o.adm; } }
+    else if (!o.rerun) items.push(o); // az újravetítés más címen fut, nem külön film
+  }
+  return items.sort((a, b) => b.rev - a.rev);
 }
 /** minden idők lista az MME saját adataiból (ahol nincs külön forrásfájl: USA, globális) */
 function computeAlltime() {
