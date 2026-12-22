@@ -457,13 +457,15 @@ def build_site(posters: bool = False):
             (SITE_DATA / f"{name}.json").write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")), "utf-8")
 
     periods, rows = out_modes["weekly"]
-    top = next((r for r in rows if r[0] == len(periods) - 1 and r[2] == 1), None)
+    top3 = sorted((r for r in rows if r[0] == len(periods) - 1 and r[2] <= 3), key=lambda r: r[2])[:3]
+    top = top3[0] if top3 and top3[0][2] == 1 else None
     meta = {"generated": generated, "source": BASE,
             "weekly_last": out_modes["weekly"][0][-1] if out_modes["weekly"][0] else None,
             "weekend_last": out_modes["weekend"][0][-1] if out_modes["weekend"][0] else None,
             # az Etelka főoldala ezt olvassa
             "weekly_top": {"title": films[top[1]]["hu"], "viewers": compact(top[6]),
                            "start": periods[-1][0], "end": periods[-1][1]} if top else None,
+            "weekly_top3": [{"title": films[r[1]]["hu"], "viewers": compact(r[6])} for r in top3],
             "films": len(film_list)}
     (SITE_DATA / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), "utf-8")
     print(f"Build kész: {len(film_list)} film, {len(out_modes['weekly'][0])} hét, "

@@ -141,7 +141,7 @@ async function loadMarket(key) {
   return (S.mk[key] = {
     films: films.films, M, meta, releases, alltime,
     hasDist: films.films.some(f => f[2]),
-    cmp: [], cmpSlots: new Map(), cmpInit: false,
+    cmp: [], cmpSlots: new Map(),
     sel: { ov: "p", dist: "rytd", rec: "all" }, mode: M.weekly ? "weekly" : "weekend",
   });
 }
@@ -806,9 +806,7 @@ const weekMap = rs => new Map((rs || []).filter(r => !r.preview).map((r, k) => [
 /* ---------------------------------------------------------------- FILMEK (egy film összesen, több film hétről hétre) */
 function renderFilms() {
   if (!hasAdm()) S.cmpMetric = "rev";
-  const mk = S.mk[S.market], M = S.M[S.mode], X = MET[S.cmpMetric], N = NAME[S.mode];
-  // első belépéskor az aktuális listavezető látszik
-  if (!mk.cmpInit) { mk.cmpInit = true; if (!S.cmp.length) fr(M.byPeriod[M.periods.length - 1]).slice(0, 1).forEach(r => addCmp(r.f)); }
+  const M = S.M[S.mode], X = MET[S.cmpMetric], N = NAME[S.mode];
   $("cmpMetric").hidden = !hasAdm();
   $("cmpMetric").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.m === S.cmpMetric));
   $("cmpHint").textContent = S.cmpFull ? `Legfeljebb ${CMP_MAX} film fér el egymás mellett, előbb vegyél ki egyet.` : "";
@@ -825,7 +823,7 @@ function filmCard(f) {
   return `<article class="card fcard" style="--c:${cmpColor(f)}">
     <button class="x-btn" data-rm="${f}" aria-label="${esc(hu || orig)} eltávolítása">✕</button>
     <div class="fcard-h">${posterImg(f, 92, "pst")}<div><h2>${esc(hu || orig)}</h2><p>${orig && hu && orig !== hu ? esc(orig) + " · " : ""}${dist ? esc(dist) + " · " : ""}${fmtDate(rel)}</p></div></div>
-    ${t ? `<p class="fstate${t.running ? " run" : ""}">${t.running ? "Még fut, eddig" : "Összesen"} <span>(${fmtDate(t.end)})</span></p>
+    ${t ? `<p class="fstate${t.running ? " run" : ""}">${t.running ? "Eddig összesen" : "Összesen"} <span>(adatok állása: ${fmtDate(t.end)}${t.running ? " · a film még műsoron" : ""})</span></p>
     <div class="fnums">${hasAdm() ? num(fmtInt(t.adm), "néző") : ""}${num(fmtFt(t.rev), "bevétel")}</div>${extra ? `<p class="note">${extra}</p>` : ""}` : `<p class="note">Ehhez a filmhez nincs eredmény.</p>`}
   </article>`;
 }
@@ -860,7 +858,7 @@ function drawWeeks(M, X, N) {
       scales: { x: { ...axisPlain, title: { display: true, text: `${N.one} a bemutatótól` } }, y: { ...X.axis(), beginAtZero: true } },
     },
   });
-  $("cmpTable").innerHTML = `<thead><tr><th>${cap(N.one)}</th>${S.cmp.map(f => `<th class="n"><span class="sw" style="background:${cmpColor(f)}"></span>${esc(trunc(filmName(f), 22))}</th>`).join("")}</tr></thead><tbody>${weeks.map(w =>
+  $("cmpTable").innerHTML = `<thead><tr><th>${cap(N.one)}</th>${S.cmp.map(f => `<th class="n"><span class="sw" style="background:${cmpColor(f)}"></span>${esc(trunc(filmName(f), 22))}</th>`).join("")}</tr></thead><tbody><tr class="sum"><td>Összesen</td>${S.cmp.map(f => { const t = filmTotals(f, S.M.weekly, S.M.weekend); return `<td class="n">${t ? X.fmt(X === MET.adm ? t.adm : t.rev) : "–"}</td>`; }).join("")}</tr>${weeks.map(w =>
     `<tr><td>${w}.</td>${maps.map(m => { const r = m.get(w); return `<td class="n">${r ? `${X.fmt(X.val(r))}${r.isNew || r.chg == null || X !== MET.rev ? "" : ` <small>${pct(r.chg)}</small>`}` : "–"}</td>`; }).join("")}</tr>`).join("")}</tbody>`;
 }
 function onCmpSearch() {
@@ -1174,7 +1172,7 @@ function route() {
   const [tab, arg] = h.split("/");
   S.tab = document.getElementById("v-" + tab) && tabAvailable(tab) ? tab : "attekintes";
   // film-hivatkozásról érkezve az a film látszik; a többi a keresővel kerül mellé
-  if (S.tab === "filmek" && arg != null && S.films[+arg]) { clearCmp(); addCmp(+arg); S.mk[S.market].cmpInit = true; }
+  if (S.tab === "filmek" && arg != null && S.films[+arg]) { clearCmp(); addCmp(+arg); }
   render();
   if (arg == null) window.scrollTo(0, 0);
 }

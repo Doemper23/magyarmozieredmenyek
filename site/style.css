@@ -341,3 +341,4 @@ html.embed .foot { padding-top: 0; padding-bottom: 12px; }
 @media (max-width: 640px) {
   html.embed .top-inner { padding-top: 6px; }
 }
+.tbl.cmp tr.sum td { font-weight: 700; border-bottom: 2px solid var(--border); }

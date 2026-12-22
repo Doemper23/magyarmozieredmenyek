@@ -15,5 +15,19 @@
   "start": "2026-12-10",
   "end": "2026-12-16"
  },
- "films": 2125
+ "films": 2125,
+ "weekly_top3": [
+  {
+   "title": "Karácsonyra megjövök",
+   "viewers": 119113
+  },
+  {
+   "title": "Hogyan tudnék élni nélküled? 2.",
+   "viewers": 26914
+  },
+  {
+   "title": "Menyemre ütök",
+   "viewers": 16708
+  }
+ ]
 }
